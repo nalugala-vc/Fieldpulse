@@ -27,6 +27,8 @@ THIRD_PARTY_APPS = [
 
 LOCAL_APPS = [
     'apps.users',
+    'apps.authentication',
+    'apps.invitations',
     'apps.jobs',
     'apps.checklists',
     'apps.notifications',

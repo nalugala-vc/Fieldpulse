@@ -1,25 +1,21 @@
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class AppConfigs {
-  static const appBaseUrl = '';
-  static const int timeoutDuration = 55;
+  /// Override with `--dart-define=API_BASE_URL=https://api.example.com`
+  static const String _fromEnv = String.fromEnvironment('API_BASE_URL');
 
-  static final Map<String, String> _baseHeaders = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-  };
-
-  static Future<Map<String, String>> authorizedHeaders() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('USER_TOKEN');
-
-    final headers = Map<String, String>.from(_baseHeaders);
-    if (token != null && token.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $token';
-    } else {
-      debugPrint('Warning: No auth token found in SharedPreferences');
+  /// Default: Android emulator → `10.0.2.2`, iOS/desktop → `127.0.0.1` (Django :8000).
+  static String get appBaseUrl {
+    if (_fromEnv.isNotEmpty) {
+      return _fromEnv.endsWith('/')
+          ? _fromEnv.substring(0, _fromEnv.length - 1)
+          : _fromEnv;
     }
-    return headers;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:8000';
+    }
+    return 'http://127.0.0.1:8000';
   }
+
+  static const int timeoutDuration = 55;
 }

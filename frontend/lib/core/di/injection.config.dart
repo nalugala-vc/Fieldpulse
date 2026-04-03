@@ -14,6 +14,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart' as _i558;
 import 'package:get_it/get_it.dart' as _i174;
 import 'package:injectable/injectable.dart' as _i526;
 
+import '../../features/auth/data/auth_repository.dart' as _i701;
+import '../api/api_headers_provider.dart' as _i702;
 import '../database/app_database.dart' as _i982;
 import '../network/connectivity_service.dart' as _i491;
 import '../routes/app_router.dart' as _i629;
@@ -33,13 +35,23 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i982.AppDatabase>(() => _i982.AppDatabase());
     gh.lazySingleton<_i895.Connectivity>(() => registerModule.connectivity);
-    gh.lazySingleton<_i629.AppRouter>(() => _i629.AppRouter());
     gh.lazySingleton<_i666.SecureStorageService>(
       () => _i666.SecureStorageService(gh<_i558.FlutterSecureStorage>()),
     );
     gh.lazySingleton<_i491.ConnectivityService>(
       () => _i491.ConnectivityService(gh<_i895.Connectivity>()),
     );
+    gh.lazySingleton<_i702.ApiHeadersProvider>(
+      () => _i702.ApiHeadersProvider(gh<_i666.SecureStorageService>()),
+    );
+    gh.lazySingleton<_i701.AuthRepository>(
+      () => _i701.AuthRepository(
+        gh<_i702.ApiHeadersProvider>(),
+        gh<_i666.SecureStorageService>(),
+        gh<_i491.ConnectivityService>(),
+      ),
+    );
+    gh.lazySingleton<_i629.AppRouter>(() => _i629.AppRouter());
     return this;
   }
 }

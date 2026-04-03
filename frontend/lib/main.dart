@@ -1,5 +1,6 @@
 import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/routes/app_router.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 Future<void> main() async {
@@ -17,9 +18,7 @@ class FieldpulseApp extends StatelessWidget {
     return MaterialApp.router(
       routerConfig: router,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-      ),
+      theme: AppTheme.light,
     );
   }
 }

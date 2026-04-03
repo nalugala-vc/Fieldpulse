@@ -8,5 +8,7 @@ class AppPallete {
   static const Color softjade = Color(0xFFABD1C6);
   static const Color fieldpulseGrey = Color(0xFFEEEEEE);
   static const Color greyColor = Color(0xFF707070);
-  static const Color scaffoldBg = Color(0xFFF2F2F2);
+
+  /// Use for all [Scaffold] and full-page backgrounds.
+  static const Color scaffoldBg = cloudwhite;
 }
