@@ -1,0 +1,197 @@
+from datetime import timedelta
+
+from django.contrib.auth.models import Group
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APITestCase
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.checklists.models import ChecklistResponse, ChecklistSchema
+from apps.jobs.models import Job
+from apps.users.roles import MANAGER_GROUP, TECHNICIAN_GROUP
+
+
+class ManagerJobsAPITests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Group.objects.get_or_create(name=MANAGER_GROUP)
+        Group.objects.get_or_create(name=TECHNICIAN_GROUP)
+
+    def setUp(self):
+        self.manager = self._create_user(
+            'mgr@example.com', MANAGER_GROUP, is_staff=True
+        )
+        self.tech_a = self._create_user('tech-a@example.com', TECHNICIAN_GROUP)
+        self.tech_b = self._create_user('tech-b@example.com', TECHNICIAN_GROUP)
+        self.schema = ChecklistSchema.objects.create(
+            job_type='inspection',
+            version=1,
+            fields=[{'key': 'ok', 'type': 'bool'}],
+        )
+        self.job_list_url = reverse('jobs:job-list-create')
+        self.auth_headers = self._auth_header(self.manager)
+
+    def _create_user(self, email, group_name, is_staff=False):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        u = User.objects.create_user(
+            email=email,
+            password='pass12345',
+            is_staff=is_staff,
+        )
+        u.groups.add(Group.objects.get(name=group_name))
+        return u
+
+    def _auth_header(self, user):
+        token = RefreshToken.for_user(user)
+        return {'HTTP_AUTHORIZATION': f'Bearer {token.access_token}'}
+
+    def _make_job(self, **overrides):
+        start = timezone.now() + timedelta(days=1)
+        data = {
+            'customer_name': 'Acme',
+            'customer_phone': '555-0100',
+            'address': '1 Main St',
+            'description': 'Fix unit',
+            'notes': '',
+            'scheduled_start': start.isoformat(),
+            'scheduled_end': (start + timedelta(hours=2)).isoformat(),
+            'assigned_technician_id': self.tech_a.pk,
+            'checklist_schema_id': self.schema.pk,
+        }
+        data.update(overrides)
+        return data
+
+    def test_create_and_list_job(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data['customer_name'], 'Acme')
+        self.assertEqual(res.data['assigned_technician_id'], self.tech_a.pk)
+        self.assertEqual(res.data['checklist_schema']['id'], self.schema.pk)
+
+        res = self.client.get(self.job_list_url, **self.auth_headers)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(res.data.get('results', [])), 1)
+
+    def test_put_blocked_when_not_pending(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        Job.objects.filter(pk=job_id).update(status=Job.IN_PROGRESS)
+
+        url = reverse('jobs:job-detail', kwargs={'pk': job_id})
+        res = self.client.put(
+            url,
+            self._make_job(customer_name='Updated'),
+            format='json',
+            **self.auth_headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(res.data['error']['code'], 'conflict')
+
+    def test_put_allowed_when_pending(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        url = reverse('jobs:job-detail', kwargs={'pk': job_id})
+        body = self._make_job(customer_name='Renamed')
+        res = self.client.put(url, body, format='json', **self.auth_headers)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['customer_name'], 'Renamed')
+
+    def test_assign_technician(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        url = reverse('jobs:job-assign', kwargs={'pk': job_id})
+        res = self.client.post(
+            url,
+            {'assigned_technician_id': self.tech_b.pk},
+            format='json',
+            **self.auth_headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['assigned_technician_id'], self.tech_b.pk)
+
+    def test_assign_completed_returns_409(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        Job.objects.filter(pk=job_id).update(status=Job.COMPLETED)
+        url = reverse('jobs:job-assign', kwargs={'pk': job_id})
+        res = self.client.post(
+            url,
+            {'assigned_technician_id': self.tech_b.pk},
+            format='json',
+            **self.auth_headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
+
+    def test_detail_includes_checklist_response_when_present(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        job = Job.objects.get(pk=job_id)
+        ChecklistResponse.objects.create(
+            job=job,
+            technician=self.tech_a,
+            field_values={'ok': True},
+            status=ChecklistResponse.SUBMITTED,
+            submitted_at=timezone.now(),
+        )
+
+        url = reverse('jobs:job-detail', kwargs={'pk': job_id})
+        res = self.client.get(url, **self.auth_headers)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIsNotNone(res.data['checklist_response'])
+        self.assertEqual(res.data['checklist_response']['status'], 'submitted')
+
+    def test_filter_by_status_and_technician(self):
+        self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+
+        res = self.client.get(
+            self.job_list_url,
+            {'status': Job.PENDING, 'assigned_technician_id': self.tech_a.pk},
+            **self.auth_headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        for row in res.data.get('results', []):
+            self.assertEqual(row['status'], Job.PENDING)
+            self.assertEqual(row['assigned_technician_id'], self.tech_a.pk)
+
+    def test_technician_forbidden_on_jobs(self):
+        headers = self._auth_header(self.tech_a)
+        res = self.client.get(self.job_list_url, **headers)
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)

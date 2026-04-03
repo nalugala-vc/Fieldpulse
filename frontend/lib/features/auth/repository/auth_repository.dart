@@ -50,7 +50,10 @@ class AuthRepository {
       return Left(AppFailure('No internet connection.'));
     }
 
-    final body = jsonEncode({'email': email.trim(), 'password': password});
+    final body = jsonEncode({
+      'email': email.trim().toLowerCase(),
+      'password': password,
+    });
     try {
       final response = await http
           .post(

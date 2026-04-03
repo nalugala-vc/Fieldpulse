@@ -36,8 +36,8 @@ class SignInScreen extends StatelessWidget {
                           alignment: Alignment.centerLeft,
                           child: Image.asset(
                             AppAssets.logo,
-                            height: 72,
-                            fit: BoxFit.contain,
+                            height: 100,
+                            fit: BoxFit.cover,
                           ),
                         ),
                         spaceH25,
@@ -63,9 +63,7 @@ class SignInScreen extends StatelessWidget {
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
                           autofillHints: const [AutofillHints.email],
-                          decoration: const InputDecoration(
-                            labelText: 'Email',
-                          ),
+                          decoration: const InputDecoration(labelText: 'Email'),
                           validator: controller.validateEmail,
                         ),
                         spaceH20,
@@ -96,30 +94,32 @@ class SignInScreen extends StatelessWidget {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppPallete.softjade,
                               foregroundColor: AppPallete.cypress,
-                              disabledBackgroundColor:
-                                  AppPallete.softjade.withValues(alpha: 0.5),
-                              disabledForegroundColor:
-                                  AppPallete.cypress.withValues(alpha: 0.5),
+                              disabledBackgroundColor: AppPallete.softjade
+                                  .withValues(alpha: 0.5),
+                              disabledForegroundColor: AppPallete.cypress
+                                  .withValues(alpha: 0.5),
                             ),
-                            onPressed: controller.isLoading.value
-                                ? null
-                                : () => controller.submit(context),
-                            child: controller.isLoading.value
-                                ? const SizedBox(
-                                    height: 22,
-                                    width: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: AppPallete.cypress,
+                            onPressed:
+                                controller.isLoading.value
+                                    ? null
+                                    : () => controller.submit(context),
+                            child:
+                                controller.isLoading.value
+                                    ? const SizedBox(
+                                      height: 22,
+                                      width: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppPallete.cypress,
+                                      ),
+                                    )
+                                    : Text(
+                                      'Sign in',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontWeight: FontWeight.w600,
+                                        color: AppPallete.cypress,
+                                      ),
                                     ),
-                                  )
-                                : Text(
-                                    'Sign in',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontWeight: FontWeight.w600,
-                                      color: AppPallete.cypress,
-                                    ),
-                                  ),
                           ),
                         ),
                       ],

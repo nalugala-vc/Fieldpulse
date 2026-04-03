@@ -22,6 +22,15 @@ class LoginAPITests(APITestCase):
             format='json',
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_login_email_is_case_insensitive(self):
+        response = self.client.post(
+            self.url,
+            {'email': '  Tech@EXAMPLE.com ', 'password': 'SecurePass123!'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['user']['email'], 'tech@example.com')
         self.assertIn('access', response.data)
         self.assertIn('refresh', response.data)
         self.assertIn('user', response.data)

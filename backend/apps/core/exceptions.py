@@ -26,6 +26,7 @@ def _get_error_code(status_code):
         403: 'forbidden',
         404: 'not_found',
         405: 'method_not_allowed',
+        409: 'conflict',
         429: 'rate_limit_exceeded',
         500: 'internal_server_error',
     }

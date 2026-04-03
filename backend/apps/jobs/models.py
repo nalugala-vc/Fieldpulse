@@ -29,6 +29,13 @@ class Job(models.Model):
         blank=True,
         related_name='assigned_jobs',
     )
+    checklist_schema = models.ForeignKey(
+        'checklists.ChecklistSchema',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='jobs',
+    )
     server_version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -1,5 +1,6 @@
 import 'package:fieldpulse/core/controller/base_controller.dart';
 import 'package:fieldpulse/core/routes/app_routes.dart';
+import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/auth/controllers/auth_validation.dart';
 import 'package:fieldpulse/features/auth/data/auth_repository.dart';
 import 'package:fieldpulse/features/auth/models/auth_user.dart';
@@ -59,9 +60,7 @@ class SignInController extends BaseController {
 
       result.fold(
         (failure) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(failure.message)),
-          );
+          AppToast.error(context, failure.message);
         },
         (user) => _navigateForRole(context, user),
       );

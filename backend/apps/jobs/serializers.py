@@ -1,0 +1,158 @@
+from django.contrib.auth import get_user_model
+from rest_framework import serializers
+
+from apps.checklists.models import ChecklistResponse, ChecklistSchema
+from apps.jobs.models import Job
+from apps.users.roles import TECHNICIAN_GROUP
+
+User = get_user_model()
+
+
+def _technician_queryset():
+    return User.objects.filter(groups__name=TECHNICIAN_GROUP).distinct()
+
+
+class ChecklistResponseDetailSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChecklistResponse
+        fields = [
+            'id',
+            'technician',
+            'field_values',
+            'status',
+            'submitted_at',
+            'synced_at',
+            'created_at',
+            'updated_at',
+        ]
+
+
+class ChecklistSchemaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChecklistSchema
+        fields = ['id', 'job_type', 'version', 'fields', 'created_at']
+
+
+class JobListSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Job
+        fields = [
+            'id',
+            'customer_name',
+            'customer_phone',
+            'address',
+            'latitude',
+            'longitude',
+            'description',
+            'notes',
+            'scheduled_start',
+            'scheduled_end',
+            'status',
+            'assigned_technician_id',
+            'checklist_schema_id',
+            'server_version',
+            'created_at',
+            'updated_at',
+        ]
+
+
+class JobCreateSerializer(serializers.ModelSerializer):
+    assigned_technician_id = serializers.PrimaryKeyRelatedField(
+        queryset=_technician_queryset(),
+        source='assigned_technician',
+    )
+    checklist_schema_id = serializers.PrimaryKeyRelatedField(
+        queryset=ChecklistSchema.objects.all(),
+        source='checklist_schema',
+    )
+
+    class Meta:
+        model = Job
+        fields = [
+            'customer_name',
+            'customer_phone',
+            'address',
+            'latitude',
+            'longitude',
+            'description',
+            'notes',
+            'scheduled_start',
+            'scheduled_end',
+            'assigned_technician_id',
+            'checklist_schema_id',
+        ]
+
+    def create(self, validated_data):
+        validated_data['status'] = Job.PENDING
+        return Job.objects.create(**validated_data)
+
+
+class JobUpdateSerializer(serializers.ModelSerializer):
+    assigned_technician_id = serializers.PrimaryKeyRelatedField(
+        queryset=_technician_queryset(),
+        source='assigned_technician',
+        required=False,
+        allow_null=True,
+    )
+    checklist_schema_id = serializers.PrimaryKeyRelatedField(
+        queryset=ChecklistSchema.objects.all(),
+        source='checklist_schema',
+        required=False,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = Job
+        fields = [
+            'customer_name',
+            'customer_phone',
+            'address',
+            'latitude',
+            'longitude',
+            'description',
+            'notes',
+            'scheduled_start',
+            'scheduled_end',
+            'assigned_technician_id',
+            'checklist_schema_id',
+        ]
+
+
+class JobDetailSerializer(serializers.ModelSerializer):
+    checklist_schema = ChecklistSchemaSerializer(read_only=True, allow_null=True)
+    checklist_response = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Job
+        fields = [
+            'id',
+            'customer_name',
+            'customer_phone',
+            'address',
+            'latitude',
+            'longitude',
+            'description',
+            'notes',
+            'scheduled_start',
+            'scheduled_end',
+            'status',
+            'assigned_technician_id',
+            'checklist_schema',
+            'checklist_response',
+            'server_version',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_checklist_response(self, obj):
+        try:
+            cr = obj.checklist_response
+        except ChecklistResponse.DoesNotExist:
+            return None
+        return ChecklistResponseDetailSerializer(cr).data
+
+
+class JobAssignSerializer(serializers.Serializer):
+    assigned_technician_id = serializers.PrimaryKeyRelatedField(
+        queryset=_technician_queryset(),
+    )
