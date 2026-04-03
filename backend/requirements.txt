@@ -1,0 +1,32 @@
+# Django core
+Django==6.0.3
+djangorestframework==3.17.1
+django-cors-headers==4.7.0
+
+# Auth
+djangorestframework-simplejwt==5.5.0
+
+# Database
+psycopg2-binary==2.9.11
+
+# Redis / Celery
+redis==5.2.1
+celery==5.5.1
+django-redis==5.4.0
+
+# Storage (MinIO / S3)
+boto3==1.38.0
+django-storages==1.14.5
+
+# Config
+python-decouple==3.8
+
+# Rate limiting
+django-ratelimit==4.1.0
+
+# WSGI server
+gunicorn==23.0.0
+
+# Utilities
+Pillow==11.2.1
+Faker==37.1.0
