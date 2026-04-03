@@ -2,7 +2,7 @@ import 'package:fieldpulse/core/controller/base_controller.dart';
 import 'package:fieldpulse/core/routes/app_routes.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/auth/controllers/auth_validation.dart';
-import 'package:fieldpulse/features/auth/data/auth_repository.dart';
+import 'package:fieldpulse/features/auth/repository/auth_repository.dart';
 import 'package:fieldpulse/features/auth/models/auth_user.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';

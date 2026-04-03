@@ -14,11 +14,15 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart' as _i558;
 import 'package:get_it/get_it.dart' as _i174;
 import 'package:injectable/injectable.dart' as _i526;
 
-import '../../features/auth/data/auth_repository.dart' as _i701;
+import '../../features/auth/repository/auth_repository.dart' as _i701;
+import '../../features/managers/jobs/data/jobs_repository.dart' as _i703;
+import '../../features/managers/jobs/data/manager_catalog_repository.dart'
+    as _i704;
 import '../api/api_headers_provider.dart' as _i702;
 import '../database/app_database.dart' as _i982;
 import '../network/connectivity_service.dart' as _i491;
 import '../routes/app_router.dart' as _i629;
+import '../session/session_store.dart' as _i705;
 import '../storage/secure_storage_service.dart' as _i666;
 import 'register_module.dart' as _i291;
 
@@ -44,11 +48,25 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i702.ApiHeadersProvider>(
       () => _i702.ApiHeadersProvider(gh<_i666.SecureStorageService>()),
     );
+    gh.lazySingleton<_i705.SessionStore>(() => _i705.SessionStore());
+    gh.lazySingleton<_i703.JobsRepository>(
+      () => _i703.JobsRepository(
+        gh<_i702.ApiHeadersProvider>(),
+        gh<_i491.ConnectivityService>(),
+      ),
+    );
+    gh.lazySingleton<_i704.ManagerCatalogRepository>(
+      () => _i704.ManagerCatalogRepository(
+        gh<_i702.ApiHeadersProvider>(),
+        gh<_i491.ConnectivityService>(),
+      ),
+    );
     gh.lazySingleton<_i701.AuthRepository>(
       () => _i701.AuthRepository(
         gh<_i702.ApiHeadersProvider>(),
         gh<_i666.SecureStorageService>(),
         gh<_i491.ConnectivityService>(),
+        gh<_i705.SessionStore>(),
       ),
     );
     gh.lazySingleton<_i629.AppRouter>(() => _i629.AppRouter());

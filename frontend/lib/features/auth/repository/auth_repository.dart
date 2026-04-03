@@ -5,6 +5,7 @@ import 'package:fieldpulse/core/api/config.dart';
 import 'package:fieldpulse/core/api/endpoints.dart';
 import 'package:fieldpulse/core/api/token_keys.dart';
 import 'package:fieldpulse/core/network/connectivity_service.dart';
+import 'package:fieldpulse/core/session/session_store.dart';
 import 'package:fieldpulse/core/storage/secure_storage_service.dart';
 import 'package:fieldpulse/core/utils/failure/app_failure.dart';
 import 'package:fieldpulse/features/auth/models/auth_user.dart';
@@ -13,17 +14,21 @@ import 'package:fpdart/fpdart.dart';
 import 'package:http/http.dart' as http;
 import 'package:injectable/injectable.dart';
 
+/// Auth + session: [ConnectivityService] gate, tokens in [SecureStorageService],
+/// JSON headers via [ApiHeadersProvider], in-memory user in [SessionStore].
 @lazySingleton
 class AuthRepository {
   AuthRepository(
     this._headers,
     this._secure,
     this._connectivity,
+    this._sessionStore,
   );
 
   final ApiHeadersProvider _headers;
   final SecureStorageService _secure;
   final ConnectivityService _connectivity;
+  final SessionStore _sessionStore;
 
   Uri _uri(String path) => Uri.parse('${AppConfigs.appBaseUrl}$path');
 
@@ -86,6 +91,7 @@ class AuthRepository {
 
       final user = AuthUser.fromLoginJson(resBodyMap);
       await _persistSession(user);
+      _sessionStore.setUser(user);
       return Right(user);
     } catch (e) {
       return Left(AppFailure(e.toString()));
@@ -150,12 +156,14 @@ class AuthRepository {
       }
     }
     await clearLocalSession();
+    _sessionStore.clear();
     return const Right(unit);
   }
 
   Future<void> clearLocalSession() async {
     await _secure.delete(TokenKeys.access);
     await _secure.delete(TokenKeys.refresh);
+    _sessionStore.clear();
   }
 
   Future<bool> get hasLocalSession async {

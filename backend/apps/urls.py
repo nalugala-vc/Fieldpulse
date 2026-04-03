@@ -8,6 +8,9 @@ urlpatterns = [
     ),
     path('users/', include(('apps.users.urls', 'users'), namespace='users')),
     path('jobs/', include(('apps.jobs.urls', 'jobs'), namespace='jobs')),
-    path('checklists/', include('apps.checklists.urls')),
+    path(
+        'checklists/',
+        include(('apps.checklists.urls', 'checklists'), namespace='checklists'),
+    ),
     path('notifications/', include('apps.notifications.urls')),
 ]

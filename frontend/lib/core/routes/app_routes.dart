@@ -9,5 +9,6 @@ abstract final class AppRoutePaths {
 abstract final class AppRouteNames {
   static const signIn = 'signIn';
   static const managerHome = 'managerHome';
+  static const managerJobDetail = 'managerJobDetail';
   static const technicianHome = 'technicianHome';
 }

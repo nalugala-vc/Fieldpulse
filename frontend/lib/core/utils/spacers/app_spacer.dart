@@ -2,9 +2,15 @@ import 'package:flutter/material.dart';
 
 Widget get spaceH2 => const SizedBox(height: 2);
 
+Widget get spaceH4 => const SizedBox(height: 4);
+
 Widget get spaceH5 => const SizedBox(height: 5);
 
+Widget get spaceH6 => const SizedBox(height: 6);
+
 Widget get spaceH7 => const SizedBox(height: 7);
+
+Widget get spaceH8 => const SizedBox(height: 8);
 
 Widget get spaceH10 => const SizedBox(height: 10);
 
@@ -14,11 +20,15 @@ Widget get spaceH14 => const SizedBox(height: 14);
 
 Widget get spaceH15 => const SizedBox(height: 15);
 
+Widget get spaceH16 => const SizedBox(height: 16);
+
 Widget get spaceH20 => const SizedBox(height: 20);
 
 Widget get spaceH25 => const SizedBox(height: 26);
 
 Widget get spaceH30 => const SizedBox(height: 30);
+
+Widget get spaceH32 => const SizedBox(height: 32);
 
 Widget get spaceH35 => const SizedBox(height: 35);
 

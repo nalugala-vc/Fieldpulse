@@ -1,7 +1,8 @@
 import 'package:fieldpulse/core/routes/app_routes.dart';
 import 'package:fieldpulse/features/auth/views/screens/sign_in.dart';
-import 'package:fieldpulse/features/home/views/manager_home_screen.dart';
 import 'package:fieldpulse/features/home/views/technician_home_screen.dart';
+import 'package:fieldpulse/features/managers/jobs/views/manager_job_detail_screen.dart';
+import 'package:fieldpulse/features/managers/navigation/manager_main_navigation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:injectable/injectable.dart';
@@ -29,7 +30,24 @@ class AppRouter {
         GoRoute(
           path: AppRoutePaths.managerHome,
           name: AppRouteNames.managerHome,
-          builder: (context, state) => const ManagerHomeScreen(),
+          builder: (context, state) {
+            var tab = 0;
+            final extra = state.extra;
+            if (extra is Map && extra['initialTab'] is int) {
+              tab = extra['initialTab'] as int;
+            }
+            return ManagerMainNavigation(initialTab: tab);
+          },
+          routes: [
+            GoRoute(
+              path: 'job/:jobId',
+              name: AppRouteNames.managerJobDetail,
+              builder: (context, state) {
+                final id = int.parse(state.pathParameters['jobId']!);
+                return ManagerJobDetailScreen(jobId: id);
+              },
+            ),
+          ],
         ),
         GoRoute(
           path: AppRoutePaths.technicianHome,
