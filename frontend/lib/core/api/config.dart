@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AppConfigs {
@@ -17,7 +18,7 @@ class AppConfigs {
     if (token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
     } else {
-      print('Warning: No auth token found in SharedPreferences');
+      debugPrint('Warning: No auth token found in SharedPreferences');
     }
     return headers;
   }

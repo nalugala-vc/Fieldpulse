@@ -1,6 +1,5 @@
-import 'package:get/get_instance/src/bindings_interface.dart';
+/// Legacy GetX bindings — dependency injection lives in [configureDependencies]
+/// (`injection.dart`) with get_it + injectable.
+library;
 
-class AppBindings extends Bindings {
-  @override
-  void dependencies() {}
-}
+export 'injection.dart';
