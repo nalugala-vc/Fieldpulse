@@ -52,10 +52,14 @@ class AuthRepository {
       'email': email.trim().toLowerCase(),
       'password': password,
     });
+    final loginUri = _uri(Endpoints.login);
+    if (kDebugMode) {
+      debugPrint('[Auth] POST $loginUri');
+    }
     try {
       final response = await http
           .post(
-            _uri(Endpoints.login),
+            loginUri,
             headers: _headers.jsonHeaders(),
             body: body,
           )
@@ -86,7 +90,11 @@ class AuthRepository {
       await _persistSession(user);
       _sessionStore.setUser(user);
       return Right(user);
-    } catch (e) {
+    } catch (e, st) {
+      if (kDebugMode) {
+        debugPrint('[Auth] login error: $e');
+        debugPrint('[Auth] stackTrace: $st');
+      }
       return Left(AppFailure(e.toString()));
     }
   }

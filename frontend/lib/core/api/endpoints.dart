@@ -31,4 +31,13 @@ class Endpoints {
 
   static const uploadsPhoto = '/api/uploads/photo/';
   static const uploadsSignature = '/api/uploads/signature/';
+
+  // Notifications
+  static const pushToken = '/api/notifications/push-token/';
+  static const pushTokenDelete = '/api/notifications/push-token/delete/';
+
+  // Chat
+  static const conversations = '/api/chat/conversations/';
+  static String conversationMessages(int id) =>
+      '/api/chat/conversations/$id/messages/';
 }

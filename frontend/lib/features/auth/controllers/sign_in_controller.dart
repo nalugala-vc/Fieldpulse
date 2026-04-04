@@ -1,4 +1,6 @@
 import 'package:fieldpulse/core/controller/base_controller.dart';
+import 'package:fieldpulse/core/di/injection.dart';
+import 'package:fieldpulse/core/services/fcm_service.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/auth/auth_navigation.dart';
 import 'package:fieldpulse/features/auth/controllers/auth_validation.dart';
@@ -49,7 +51,11 @@ class SignInController extends BaseController {
         (failure) {
           AppToast.error(context, failure.message);
         },
-        (user) => navigateAfterAuth(context, user),
+        (user) {
+          // Register FCM push token now that we have a valid session.
+          getIt<FcmService>().registerToken();
+          navigateAfterAuth(context, user);
+        },
       );
     } finally {
       setBusy(false);

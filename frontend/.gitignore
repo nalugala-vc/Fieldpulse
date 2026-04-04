@@ -1,3 +1,7 @@
+# Firebase — never commit these
+ios/Runner/GoogleService-Info.plist
+android/app/google-services.json
+
 # Miscellaneous
 *.class
 *.log

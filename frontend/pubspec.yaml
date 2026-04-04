@@ -68,6 +68,12 @@ dependencies:
   image_picker: ^1.1.2
   signature: ^5.5.0
   flutter_image_compress: ^2.4.0
+  # Pin to FlutterFire 3.x / 15.x so iOS deployment target can stay at 14+.
+  # firebase_core 4.x bundles Firebase Apple SDK that requires iOS 15+.
+  firebase_core: ^3.15.1
+  firebase_messaging: ^15.2.10
+  flutter_local_notifications: ^19.5.0
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:

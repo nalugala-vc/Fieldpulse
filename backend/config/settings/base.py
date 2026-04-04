@@ -8,6 +8,7 @@ SECRET_KEY = config('SECRET_KEY')
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1').split(',')
 
 DJANGO_APPS = [
+    'daphne',  # must be before django.contrib.staticfiles
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -23,6 +24,7 @@ THIRD_PARTY_APPS = [
     'corsheaders',
     'django_ratelimit',
     'storages',
+    'channels',
 ]
 
 LOCAL_APPS = [
@@ -32,6 +34,7 @@ LOCAL_APPS = [
     'apps.jobs',
     'apps.checklists',
     'apps.notifications',
+    'apps.chat',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -81,6 +84,16 @@ DATABASES = {
 
 # Redis
 REDIS_URL = config('REDIS_URL', default='redis://redis:6379/0')
+
+# Django Channels — Redis channel layer
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {
+            'hosts': [REDIS_URL],
+        },
+    },
+}
 
 # Cache
 CACHES = {
@@ -172,3 +185,9 @@ STORAGES = {
         'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
     },
 }
+
+# Firebase Admin SDK (FCM push notifications)
+FIREBASE_SERVICE_ACCOUNT_PATH = config(
+    'FIREBASE_SERVICE_ACCOUNT_PATH',
+    default=str(BASE_DIR / 'firebase-service-account.json'),
+)

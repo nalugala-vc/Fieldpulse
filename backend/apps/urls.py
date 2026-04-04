@@ -17,4 +17,5 @@ urlpatterns = [
         include(('apps.checklists.upload_urls', 'uploads'), namespace='uploads'),
     ),
     path('notifications/', include('apps.notifications.urls')),
+    path('chat/', include(('apps.chat.urls', 'chat'), namespace='chat')),
 ]

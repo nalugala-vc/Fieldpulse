@@ -1,6 +1,9 @@
 # Environment
 .env
 
+# Firebase — never commit service account keys
+firebase-service-account.json
+
 # Python
 venv/
 __pycache__/

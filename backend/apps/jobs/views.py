@@ -26,6 +26,7 @@ from apps.jobs.serializers import (
     JobStartSerializer,
     JobUpdateSerializer,
 )
+from apps.notifications.job_notifications import schedule_job_assigned_push
 from apps.users.permissions import (
     CanAccessJobList,
     IsAssignedTechnicianForJob,
@@ -165,6 +166,7 @@ class JobListCreateView(ListCreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         job = serializer.save()
+        schedule_job_assigned_push(job)
         detail = JobDetailSerializer(_job_detail_queryset().get(pk=job.pk))
         headers = self.get_success_headers(detail.data)
         return Response(detail.data, status=status.HTTP_201_CREATED, headers=headers)
@@ -190,11 +192,15 @@ class JobDetailView(RetrieveUpdateAPIView):
         job = self.get_object()
         if job.status != Job.PENDING:
             raise Conflict('Jobs can only be edited while status is pending.')
+        old_tech_id = job.assigned_technician_id
         partial = kwargs.pop('partial', False)
         serializer = self.get_serializer(job, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
         job.refresh_from_db()
+        new_tech_id = job.assigned_technician_id
+        if new_tech_id and new_tech_id != old_tech_id:
+            schedule_job_assigned_push(job)
         job = _job_detail_queryset().get(pk=job.pk)
         return Response(JobDetailSerializer(job).data)
 
@@ -438,6 +444,7 @@ class JobAssignView(APIView):
             ser = JobAssignSerializer(data=request.data)
             ser.is_valid(raise_exception=True)
             tech = ser.validated_data['assigned_technician_id']
+            old_tech_id = job.assigned_technician_id
             job.assigned_technician = tech
             job.server_version += 1
             job.save(
@@ -445,4 +452,6 @@ class JobAssignView(APIView):
             )
 
         job = _job_detail_queryset().get(pk=job.pk)
+        if tech.pk != old_tech_id:
+            schedule_job_assigned_push(job)
         return Response(JobDetailSerializer(job).data)

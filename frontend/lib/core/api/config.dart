@@ -4,7 +4,11 @@ class AppConfigs {
   /// Override with `--dart-define=API_BASE_URL=https://api.example.com`
   static const String _fromEnv = String.fromEnvironment('API_BASE_URL');
 
-  /// Default: Android emulator → `10.0.2.2`, iOS/desktop → `127.0.0.1` (Django :8000).
+  /// Default: Android emulator → `10.0.2.2`, iOS simulator/desktop → `127.0.0.1`.
+  ///
+  /// **Physical iPhone/iPad:** `127.0.0.1` is the device itself, not your Mac, so
+  /// login will fail with "Connection refused". Use
+  /// `--dart-define=API_BASE_URL=http://<your-mac-lan-ip>:8000` (same Wi‑Fi).
   static String get appBaseUrl {
     if (_fromEnv.isNotEmpty) {
       return _fromEnv.endsWith('/')
@@ -18,4 +22,13 @@ class AppConfigs {
   }
 
   static const int timeoutDuration = 55;
+
+  /// WebSocket base URL (ws:// or wss://)
+  static String get wsBaseUrl {
+    final http = appBaseUrl;
+    return http.replaceFirst(RegExp(r'^http'), 'ws');
+  }
+
+  static String chatWsUrl(int conversationId, String token) =>
+      '$wsBaseUrl/ws/chat/$conversationId/?token=$token';
 }

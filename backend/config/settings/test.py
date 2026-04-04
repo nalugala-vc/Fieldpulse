@@ -24,3 +24,7 @@ PASSWORD_HASHERS = [
 
 # django_ratelimit requires a shared cache; LocMem fails system checks.
 SILENCED_SYSTEM_CHECKS = ['django_ratelimit.E003']
+
+# Run Celery tasks inline in tests (no Redis broker required for job-assignment pushes).
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_TASK_EAGER_PROPAGATES = True

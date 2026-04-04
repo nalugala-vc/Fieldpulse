@@ -39,6 +39,10 @@ LOGGING = {
 # Use Django's built-in email backend (prints to console)
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
+# Run Celery tasks synchronously in development (no worker required)
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_TASK_EAGER_PROPAGATES = True
+
 # DRF — show browsable API in development
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,
