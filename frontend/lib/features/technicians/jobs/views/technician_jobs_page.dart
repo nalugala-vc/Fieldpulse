@@ -24,6 +24,14 @@ class TechnicianJobsPage extends StatefulWidget {
 class _TechnicianJobsPageState extends State<TechnicianJobsPage> {
   DateTime _tickNow = DateTime.now();
 
+  void _openJob(BuildContext context, JobSummary job) {
+    if (job.status == 'pending') {
+      context.push(AppRoutePaths.technicianJobNavigate(job.id));
+    } else {
+      context.push(AppRoutePaths.technicianJob(job.id));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -131,10 +139,7 @@ class _TechnicianJobsPageState extends State<TechnicianJobsPage> {
                         shrinkWrap: true,
                         jobs: controller.timelineOrderedJobs,
                         now: _tickNow,
-                        onJobTap: (job) => context.pushNamed(
-                          AppRouteNames.technicianJobDetail,
-                          pathParameters: {'jobId': '${job.id}'},
-                        ),
+                        onJobTap: (job) => _openJob(context, job),
                       ),
                     )
                   else
@@ -167,10 +172,7 @@ class _TechnicianJobsPageState extends State<TechnicianJobsPage> {
                             final job = e as JobSummary;
                             return JobListCard(
                               job: job,
-                              onTap: () => context.pushNamed(
-                                AppRouteNames.technicianJobDetail,
-                                pathParameters: {'jobId': '${job.id}'},
-                              ),
+                              onTap: () => _openJob(context, job),
                             );
                           },
                           childCount: controller.groupedJobEntries.length,

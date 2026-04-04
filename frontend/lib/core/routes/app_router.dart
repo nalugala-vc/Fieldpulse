@@ -1,5 +1,6 @@
 import 'package:fieldpulse/core/routes/app_routes.dart';
 import 'package:fieldpulse/features/auth/views/screens/sign_in.dart';
+import 'package:fieldpulse/features/technicians/jobs/views/technician_job_navigation_screen.dart';
 import 'package:fieldpulse/features/technicians/navigation/technician_main_navigation.dart';
 import 'package:fieldpulse/features/managers/jobs/models/checklist_schema_model.dart';
 import 'package:fieldpulse/features/managers/jobs/views/manager_job_detail_screen.dart';
@@ -95,6 +96,14 @@ class AppRouter {
             return TechnicianMainNavigation(initialTab: tab);
           },
           routes: [
+            GoRoute(
+              path: 'job-navigate/:jobId',
+              name: AppRouteNames.technicianJobNavigate,
+              builder: (context, state) {
+                final id = int.parse(state.pathParameters['jobId']!);
+                return TechnicianJobNavigationScreen(jobId: id);
+              },
+            ),
             GoRoute(
               path: 'job/:jobId',
               name: AppRouteNames.technicianJobDetail,
