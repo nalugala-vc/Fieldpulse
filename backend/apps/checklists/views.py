@@ -1,4 +1,5 @@
 from django.db.models import Max
+from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.generics import ListCreateAPIView
@@ -57,3 +58,20 @@ class ChecklistSchemaNewVersionView(APIView):
             ChecklistSchemaListSerializer(new).data,
             status=status.HTTP_201_CREATED,
         )
+
+    def delete(self, request, pk):
+        """DELETE /schemas/{id}/ — remove schema if no job references it (manager only)."""
+        schema = get_object_or_404(ChecklistSchema, pk=pk)
+        try:
+            schema.delete()
+        except ProtectedError:
+            return Response(
+                {
+                    'detail': (
+                        'This schema is linked to one or more jobs and cannot be deleted. '
+                        'Remove or reassign those jobs first.'
+                    ),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)

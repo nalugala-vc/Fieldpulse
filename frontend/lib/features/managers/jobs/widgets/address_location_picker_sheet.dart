@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -488,21 +489,15 @@ class _AddressLocationPickerSheetState extends State<AddressLocationPickerSheet>
                       ],
                     ),
                     const SizedBox(height: 12),
-                    FilledButton(
+                    ElevatedButton(
+                      style: AppTheme.primaryCtaElevatedFullWidth,
                       onPressed: _confirmPin,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppPallete.cypress,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
                       child: Text(
                         'Use pin location',
                         style: GoogleFonts.plusJakartaSans(
                           fontWeight: FontWeight.w600,
                           fontSize: 15,
+                          color: AppPallete.cypress,
                         ),
                       ),
                     ),

@@ -1,7 +1,11 @@
+import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
+import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/managers/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/data/manager_catalog_repository.dart';
+import 'package:fieldpulse/features/managers/schemas/data/checklist_schemas_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/models/checklist_schema_model.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
 import 'package:fieldpulse/features/managers/jobs/models/technician_model.dart';
@@ -12,6 +16,9 @@ import 'package:intl/intl.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:intl_phone_field/phone_number.dart';
 import 'package:phone_numbers_parser/phone_numbers_parser.dart' as pnp;
+
+/// [Job] uses `DecimalField(..., decimal_places=6)`; geocoders often return more.
+double _quantizeCoord(double v) => double.parse(v.toStringAsFixed(6));
 
 class CreateJobSheet extends StatefulWidget {
   const CreateJobSheet({
@@ -82,7 +89,7 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
 
   Future<void> _load() async {
     final t = await widget.catalogRepository.listTechnicians();
-    final s = await widget.catalogRepository.listChecklistSchemas();
+    final s = await getIt<ChecklistSchemasRepository>().listSchemas();
     if (!mounted) return;
     t.fold(
       (f) => _loadError = f.message,
@@ -211,43 +218,71 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
   }
 
   Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    FocusScope.of(context).unfocus();
+    final form = _formKey.currentState;
+    if (form == null) return;
+    if (!form.validate()) {
+      if (mounted) {
+        AppToast.error(
+          context,
+          'Check required fields: customer name, job location, description, '
+          'and a valid phone (or clear the phone field).',
+          title: 'Form incomplete',
+        );
+      }
+      return;
+    }
     if (_techId == null || _schemaId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Choose technician and checklist schema.')),
-      );
+      if (mounted) {
+        AppToast.error(
+          context,
+          _techs.isEmpty
+              ? 'No technicians available. Add a technician first.'
+              : _schemas.isEmpty
+                  ? 'No checklist schemas. Create a schema first.'
+                  : 'Choose a technician and checklist schema.',
+          title: 'Missing selection',
+        );
+      }
       return;
     }
     setState(() => _saving = true);
-    final payload = <String, dynamic>{
-      'customer_name': _customerName.text.trim(),
-      'customer_phone': _phoneComplete.trim(),
-      'address': _address.text.trim(),
-      'description': _description.text.trim(),
-      'notes': _notes.text.trim(),
-      'scheduled_start': _start.toUtc().toIso8601String(),
-      'scheduled_end': _end.toUtc().toIso8601String(),
-      'assigned_technician_id': _techId,
-      'checklist_schema_id': _schemaId,
-    };
-    if (_addressLat != null) {
-      payload['latitude'] = _addressLat;
+    try {
+      final payload = <String, dynamic>{
+        'customer_name': _customerName.text.trim(),
+        'customer_phone': _phoneComplete.trim(),
+        'address': _address.text.trim(),
+        'description': _description.text.trim(),
+        'notes': _notes.text.trim(),
+        'scheduled_start': _start.toUtc().toIso8601String(),
+        'scheduled_end': _end.toUtc().toIso8601String(),
+        'assigned_technician_id': _techId,
+        'checklist_schema_id': _schemaId,
+      };
+      if (_addressLat != null) {
+        payload['latitude'] = _quantizeCoord(_addressLat!);
+      }
+      if (_addressLng != null) {
+        payload['longitude'] = _quantizeCoord(_addressLng!);
+      }
+      final edit = widget.initialForEdit;
+      final res = edit == null
+          ? await widget.jobsRepository.createJob(payload)
+          : await widget.jobsRepository.updateJob(edit.summary.id, payload);
+      if (!mounted) return;
+      res.fold(
+        (f) => AppToast.error(context, f.message),
+        (_) => Navigator.of(context).pop(true),
+      );
+    } catch (e) {
+      if (mounted) {
+        AppToast.error(context, e.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
-    if (_addressLng != null) {
-      payload['longitude'] = _addressLng;
-    }
-    final edit = widget.initialForEdit;
-    final res = edit == null
-        ? await widget.jobsRepository.createJob(payload)
-        : await widget.jobsRepository.updateJob(edit.summary.id, payload);
-    if (!mounted) return;
-    setState(() => _saving = false);
-    res.fold(
-      (f) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(f.message)),
-      ),
-      (_) => Navigator.of(context).pop(true),
-    );
   }
 
   @override
@@ -410,8 +445,17 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
                           Icons.arrow_drop_down,
                           color: AppPallete.cypress,
                         ),
-                        disableLengthCheck: false,
+                        disableLengthCheck: true,
                         invalidNumberMessage: 'Invalid phone number',
+                        validator: (PhoneNumber? p) {
+                          if (p == null) return null;
+                          final digits = p.number.replaceAll(RegExp(r'\D'), '');
+                          if (digits.isEmpty) return null;
+                          if (digits.length < 7) {
+                            return 'Enter a complete number or clear the field';
+                          }
+                          return null;
+                        },
                         onChanged: (PhoneNumber phone) {
                           _phoneComplete = phone.completeNumber;
                         },
@@ -477,15 +521,7 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
                       ),
                       spaceH20,
                       ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 50),
-                          backgroundColor: AppPallete.softjade,
-                          foregroundColor: AppPallete.cypress,
-                          disabledBackgroundColor:
-                              AppPallete.softjade.withValues(alpha: 0.5),
-                          disabledForegroundColor:
-                              AppPallete.cypress.withValues(alpha: 0.5),
-                        ),
+                        style: AppTheme.primaryCtaElevatedFullWidth,
                         onPressed: _saving ? null : _submit,
                         child: _saving
                             ? const SizedBox(

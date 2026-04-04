@@ -27,6 +27,10 @@ class ManagerJobsPage extends StatelessWidget {
         return Scaffold(
           backgroundColor: AppPallete.scaffoldBg,
           floatingActionButton: FloatingActionButton.extended(
+            heroTag: 'manager_jobs_fab',
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             onPressed: () => _openCreate(context, controller),
             backgroundColor: AppPallete.softjade,
             foregroundColor: AppPallete.cypress,

@@ -18,6 +18,8 @@ import '../../features/auth/repository/auth_repository.dart' as _i871;
 import '../../features/managers/jobs/data/jobs_repository.dart' as _i407;
 import '../../features/managers/jobs/data/manager_catalog_repository.dart'
     as _i774;
+import '../../features/managers/schemas/data/checklist_schemas_repository.dart'
+    as _i776;
 import '../api/api_headers_provider.dart' as _i175;
 import '../api/authorized_http.dart' as _i307;
 import '../database/app_database.dart' as _i982;
@@ -69,6 +71,9 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i774.ManagerCatalogRepository>(
       () => _i774.ManagerCatalogRepository(gh<_i307.AuthorizedHttp>()),
+    );
+    gh.lazySingleton<_i776.ChecklistSchemasRepository>(
+      () => _i776.ChecklistSchemasRepository(gh<_i307.AuthorizedHttp>()),
     );
     return this;
   }

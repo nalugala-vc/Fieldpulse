@@ -1,152 +1,271 @@
-import 'package:fieldpulse/core/di/injection.dart';
+import 'package:fieldpulse/core/routes/app_routes.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
-import 'package:fieldpulse/features/managers/jobs/data/manager_catalog_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/models/checklist_schema_model.dart';
-import 'package:fieldpulse/features/managers/schemas/widgets/create_schema_sheet.dart';
+import 'package:fieldpulse/features/managers/schemas/controllers/manager_schemas_controller.dart';
+import 'package:fieldpulse/features/managers/schemas/data/checklist_schemas_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:heroicons/heroicons.dart';
 
 class ManagerSchemasPage extends StatefulWidget {
-  const ManagerSchemasPage({super.key});
+  const ManagerSchemasPage({super.key, required this.schemasRepository});
+
+  /// Resolved once by [ManagerMainNavigation] so hot reload does not call
+  /// `getIt<ChecklistSchemasRepository>()` with a mismatched library type.
+  final ChecklistSchemasRepository schemasRepository;
 
   @override
   State<ManagerSchemasPage> createState() => _ManagerSchemasPageState();
 }
 
 class _ManagerSchemasPageState extends State<ManagerSchemasPage> {
-  List<ChecklistSchemaModel> _items = [];
-  bool _loading = true;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    final res = await getIt<ManagerCatalogRepository>().listChecklistSchemas();
-    if (!mounted) return;
-    res.fold(
-      (f) => setState(() {
-        _loading = false;
-        _error = f.message;
-      }),
-      (list) => setState(() {
-        _loading = false;
-        _items = list;
-      }),
-    );
-  }
-
   Future<void> _openCreate() async {
-    final ok = await CreateSchemaSheet.show(
-      context,
-      catalogRepository: getIt<ManagerCatalogRepository>(),
-    );
-    if (ok == true && mounted) {
-      AppToast.success(context, 'Schema created');
-      await _load();
+    await context.pushNamed(AppRouteNames.managerSchemaNew);
+    if (mounted && Get.isRegistered<ManagerSchemasController>()) {
+      Get.find<ManagerSchemasController>().load();
     }
+  }
+
+  Future<void> _openEdit(ChecklistSchemaModel schema) async {
+    await context.pushNamed(
+      AppRouteNames.managerSchemaEdit,
+      pathParameters: {'schemaId': '${schema.id}'},
+      extra: schema,
+    );
+    if (mounted && Get.isRegistered<ManagerSchemasController>()) {
+      Get.find<ManagerSchemasController>().load();
+    }
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    ManagerSchemasController controller,
+    ChecklistSchemaModel schema,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Delete schema?',
+          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          '“${schema.jobType}” (version ${schema.version}) will be removed. '
+          'This cannot be undone. Schemas in use by jobs cannot be deleted.',
+          style: GoogleFonts.plusJakartaSans(height: 1.35),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              'Cancel',
+              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppPallete.error,
+              foregroundColor: AppPallete.cloudwhite,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              'Delete',
+              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    if (!Get.isRegistered<ManagerSchemasController>()) return;
+    final r = await controller.deleteSchema(schema.id);
+    if (!context.mounted) return;
+    r.fold(
+      (f) => AppToast.error(context, f.message),
+      (_) => AppToast.success(context, 'Schema deleted'),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppPallete.scaffoldBg,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _loading ? null : _openCreate,
-        backgroundColor: AppPallete.softjade,
-        foregroundColor: AppPallete.cypress,
-        icon: HeroIcon(
-          HeroIcons.plus,
-          size: 22,
-          color: AppPallete.cypress,
-        ),
-        label: Text(
-          'New schema',
-          style: GoogleFonts.plusJakartaSans(
-            fontWeight: FontWeight.w600,
-            color: AppPallete.cypress,
+    return GetBuilder<ManagerSchemasController>(
+      // After hot reload GetX may have no registration while this subtree
+      // mounts again; `init` is only used when unregistered (see GetBuilder).
+      init: Get.isRegistered<ManagerSchemasController>()
+          ? null
+          : ManagerSchemasController(
+              repository: widget.schemasRepository,
+            ),
+      builder: (controller) {
+        return Scaffold(
+          backgroundColor: AppPallete.scaffoldBg,
+          floatingActionButton: FloatingActionButton.extended(
+            heroTag: 'manager_schemas_fab',
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            onPressed: controller.isLoading.value ? null : _openCreate,
+            backgroundColor: AppPallete.softjade,
+            foregroundColor: AppPallete.cypress,
+            icon: HeroIcon(
+              HeroIcons.plus,
+              size: 22,
+              color: AppPallete.cypress,
+            ),
+            label: Text(
+              'New schema',
+              style: GoogleFonts.plusJakartaSans(
+                fontWeight: FontWeight.w600,
+                color: AppPallete.cypress,
+              ),
+            ),
           ),
-        ),
-      ),
-      appBar: AppBar(
-        title: Text(
-          'Checklist schemas',
-          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
-        ),
-        actions: [
-          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: _loading
-            ? const Center(
-                child: CircularProgressIndicator(color: AppPallete.cypress),
-              )
-            : _error != null
-                ? Center(
-                    child: Text(
-                      _error!,
-                      style: GoogleFonts.plusJakartaSans(color: AppPallete.error),
-                    ),
+          appBar: AppBar(
+            title: Text(
+              'Checklist schemas',
+              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
+            ),
+            actions: [
+              IconButton(
+                onPressed: controller.isLoading.value ? null : controller.load,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            top: false,
+            bottom: false,
+            child: controller.isLoading.value
+                ? const Center(
+                    child: CircularProgressIndicator(color: AppPallete.cypress),
                   )
-                : RefreshIndicator(
-                    color: AppPallete.cypress,
-                    onRefresh: _load,
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
-                      itemCount: _items.length,
-                      separatorBuilder: (_, __) => spaceH10,
-                      itemBuilder: (context, i) {
-                        final s = _items[i];
-                        return Card(
-                          elevation: 0,
-                          color: AppPallete.cloudwhite,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: const BorderSide(
-                              color: AppPallete.fieldpulseGrey,
+                : controller.listError != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            controller.listError!,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.plusJakartaSans(
+                              color: AppPallete.error,
                             ),
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  s.label,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppPallete.cypress,
+                        ),
+                      )
+                    : RefreshIndicator(
+                        color: AppPallete.cypress,
+                        onRefresh: controller.load,
+                        child: controller.schemas.isEmpty
+                            ? ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: [
+                                  SizedBox(
+                                    height:
+                                        MediaQuery.sizeOf(context).height * 0.5,
+                                    child: Center(
+                                      child: Text(
+                                        'No schemas yet. Tap “New schema”.',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          color: AppPallete.greyColor,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                spaceH8,
-                                Text(
-                                  '${s.fields.length} field(s)',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 13,
-                                    color: AppPallete.greyColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-      ),
+                                ],
+                              )
+                            : ListView.separated(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                                itemCount: controller.schemas.length,
+                                separatorBuilder: (_, __) => spaceH10,
+                                itemBuilder: (context, i) {
+                                  final s = controller.schemas[i];
+                                  return Card(
+                                    elevation: 0,
+                                    color: AppPallete.cloudwhite,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      side: const BorderSide(
+                                        color: AppPallete.fieldpulseGrey,
+                                      ),
+                                    ),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(14),
+                                      onTap: () => _openEdit(s),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    s.jobType,
+                                                    style: GoogleFonts
+                                                        .plusJakartaSans(
+                                                      fontWeight: FontWeight.w700,
+                                                      fontSize: 16,
+                                                      color: AppPallete.cypress,
+                                                    ),
+                                                  ),
+                                                  spaceH4,
+                                                  Text(
+                                                    'Version ${s.version} · ${s.fields.length} field(s)',
+                                                    style: GoogleFonts
+                                                        .plusJakartaSans(
+                                                      fontSize: 13,
+                                                      color: AppPallete.greyColor,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'New version',
+                                              icon: const Icon(
+                                                Icons.edit_note_outlined,
+                                                color: AppPallete.cypress,
+                                              ),
+                                              onPressed: () => _openEdit(s),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Delete schema',
+                                              icon: const Icon(
+                                                Icons.delete_outline,
+                                                color: AppPallete.error,
+                                              ),
+                                              onPressed: controller.isLoading.value
+                                                  ? null
+                                                  : () => _confirmDelete(
+                                                        context,
+                                                        controller,
+                                                        s,
+                                                      ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+          ),
+        );
+      },
     );
   }
 }

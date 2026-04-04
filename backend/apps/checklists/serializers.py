@@ -16,7 +16,12 @@ class ChecklistSchemaCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ChecklistSchema
-        fields = ['job_type', 'fields']
+        fields = ['id', 'job_type', 'version', 'fields', 'created_at']
+        read_only_fields = ['id', 'version', 'created_at']
+        # Model unique_together (job_type, version) would run before create() and
+        # assume version=1 (model default), blocking "second schema for same job_type".
+        # Version is set in create() from Max(version)+1 instead.
+        validators = []
 
     def validate_fields(self, value):
         if not isinstance(value, list):

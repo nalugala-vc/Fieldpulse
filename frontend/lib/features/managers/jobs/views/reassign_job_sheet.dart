@@ -1,5 +1,6 @@
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:fieldpulse/features/managers/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/data/manager_catalog_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/models/technician_model.dart';
@@ -124,9 +125,7 @@ class _ReassignJobSheetState extends State<ReassignJobSheet> {
               ),
               spaceH20,
               ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 48),
-                ),
+                style: AppTheme.primaryCtaElevatedFullWidth,
                 onPressed: _saving ? null : _submit,
                 child: _saving
                     ? const SizedBox(
@@ -134,13 +133,14 @@ class _ReassignJobSheetState extends State<ReassignJobSheet> {
                         width: 22,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: AppPallete.cloudwhite,
+                          color: AppPallete.cypress,
                         ),
                       )
                     : Text(
                         'Assign',
                         style: GoogleFonts.plusJakartaSans(
                           fontWeight: FontWeight.w600,
+                          color: AppPallete.cypress,
                         ),
                       ),
               ),

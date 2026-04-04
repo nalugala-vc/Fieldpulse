@@ -1,3 +1,5 @@
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
@@ -10,6 +12,17 @@ User = get_user_model()
 
 def _technician_queryset():
     return User.objects.filter(groups__name=TECHNICIAN_GROUP).distinct()
+
+
+def _quantize_lat_lng(value):
+    """Match Job.latitude/longitude DecimalField(max_digits=9, decimal_places=6)."""
+    if value is None:
+        return None
+    try:
+        d = Decimal(str(float(value)))
+    except (InvalidOperation, ValueError, TypeError):
+        raise serializers.ValidationError('Invalid coordinate.')
+    return d.quantize(Decimal('0.000001'), rounding=ROUND_HALF_UP)
 
 
 class ChecklistMediaSerializer(serializers.ModelSerializer):
@@ -120,6 +133,12 @@ class JobCreateSerializer(serializers.ModelSerializer):
             'checklist_schema_id',
         ]
 
+    def validate_latitude(self, value):
+        return _quantize_lat_lng(value)
+
+    def validate_longitude(self, value):
+        return _quantize_lat_lng(value)
+
     def create(self, validated_data):
         validated_data['status'] = Job.PENDING
         return Job.objects.create(**validated_data)
@@ -154,6 +173,12 @@ class JobUpdateSerializer(serializers.ModelSerializer):
             'assigned_technician_id',
             'checklist_schema_id',
         ]
+
+    def validate_latitude(self, value):
+        return _quantize_lat_lng(value)
+
+    def validate_longitude(self, value):
+        return _quantize_lat_lng(value)
 
 
 class JobDetailSerializer(serializers.ModelSerializer):

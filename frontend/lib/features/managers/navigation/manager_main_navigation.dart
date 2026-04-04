@@ -1,6 +1,8 @@
 import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/features/managers/jobs/controllers/manager_jobs_controller.dart';
 import 'package:fieldpulse/features/managers/jobs/data/jobs_repository.dart';
+import 'package:fieldpulse/features/managers/schemas/controllers/manager_schemas_controller.dart';
+import 'package:fieldpulse/features/managers/schemas/data/checklist_schemas_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/views/manager_jobs_page.dart';
 import 'package:fieldpulse/features/managers/profile/views/manager_profile_page.dart';
 import 'package:fieldpulse/features/managers/schemas/views/manager_schemas_page.dart';
@@ -20,21 +22,35 @@ class ManagerMainNavigation extends StatefulWidget {
 
 class _ManagerMainNavigationState extends State<ManagerMainNavigation> {
   late int _index;
+  ChecklistSchemasRepository? _schemasRepoCache;
 
-  static const _pages = <Widget>[
-    ManagerJobsPage(),
-    ManagerTeamPage(),
-    ManagerSchemasPage(),
-    ManagerProfilePage(),
-  ];
+  /// Lazy cache: hot reload can reuse [State] without re-running [initState].
+  ChecklistSchemasRepository get _schemasRepo {
+    _schemasRepoCache ??= getIt<ChecklistSchemasRepository>();
+    return _schemasRepoCache!;
+  }
+
+  List<Widget> get _pages => [
+        const ManagerJobsPage(),
+        const ManagerTeamPage(),
+        ManagerSchemasPage(schemasRepository: _schemasRepo),
+        const ManagerProfilePage(),
+      ];
 
   @override
   void initState() {
     super.initState();
-    _index = widget.initialTab.clamp(0, _pages.length - 1);
+    _index = widget.initialTab.clamp(0, 3);
+    final schemasRepo = _schemasRepo;
     Get.put(
       ManagerJobsController(
         jobsRepository: getIt<JobsRepository>(),
+      ),
+      permanent: false,
+    );
+    Get.put(
+      ManagerSchemasController(
+        repository: schemasRepo,
       ),
       permanent: false,
     );
@@ -43,6 +59,7 @@ class _ManagerMainNavigationState extends State<ManagerMainNavigation> {
   @override
   void dispose() {
     Get.delete<ManagerJobsController>(force: true);
+    Get.delete<ManagerSchemasController>(force: true);
     super.dispose();
   }
 

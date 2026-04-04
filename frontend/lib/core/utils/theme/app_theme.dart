@@ -4,6 +4,30 @@ import 'package:google_fonts/google_fonts.dart';
 
 /// Fieldpulse light theme: Plus Jakarta Sans, soft jade / cypress, cloud white surfaces.
 abstract final class AppTheme {
+  /// Primary actions: same look as sign-in and “Create job” (soft jade, cypress text).
+  static ButtonStyle get primaryCtaElevated => ElevatedButton.styleFrom(
+        backgroundColor: AppPallete.softjade,
+        foregroundColor: AppPallete.cypress,
+        disabledBackgroundColor: AppPallete.softjade.withValues(alpha: 0.5),
+        disabledForegroundColor: AppPallete.cypress.withValues(alpha: 0.5),
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        textStyle: GoogleFonts.plusJakartaSans(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: AppPallete.cypress,
+        ),
+      );
+
+  /// Full-width footer CTA (bottom sheets, editor footers).
+  static ButtonStyle get primaryCtaElevatedFullWidth =>
+      primaryCtaElevated.copyWith(
+        minimumSize: const WidgetStatePropertyAll(Size(double.infinity, 52)),
+      );
+
   static ThemeData get light {
     const outline = AppPallete.fieldpulseGrey;
     final colorScheme = ColorScheme.light(
@@ -53,18 +77,9 @@ abstract final class AppTheme {
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppPallete.cypress,
-          foregroundColor: AppPallete.cloudwhite,
-          disabledBackgroundColor:
-              AppPallete.greyColor.withValues(alpha: 0.35),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: GoogleFonts.plusJakartaSans(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
+        style: primaryCtaElevated.copyWith(
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           ),
         ),
       ),

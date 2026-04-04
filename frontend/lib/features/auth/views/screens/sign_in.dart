@@ -3,6 +3,7 @@ import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/features/auth/repository/auth_repository.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:fieldpulse/features/auth/controllers/sign_in_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -89,15 +90,7 @@ class SignInScreen extends StatelessWidget {
                         ),
                         spaceH30,
                         ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            minimumSize: const Size(double.infinity, 52),
-                            backgroundColor: AppPallete.softjade,
-                            foregroundColor: AppPallete.cypress,
-                            disabledBackgroundColor: AppPallete.softjade
-                                .withValues(alpha: 0.5),
-                            disabledForegroundColor: AppPallete.cypress
-                                .withValues(alpha: 0.5),
-                          ),
+                          style: AppTheme.primaryCtaElevatedFullWidth,
                           onPressed:
                               controller.isLoading.value
                                   ? null

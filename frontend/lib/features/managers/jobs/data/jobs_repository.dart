@@ -154,6 +154,7 @@ class JobsRepository {
       final response = await _http.post(
         _uri(Endpoints.jobs),
         body: jsonEncode(payload),
+        headers: {'Content-Type': 'application/json'},
       );
       final body = jsonDecode(response.body);
       if (response.statusCode != 201 && response.statusCode != 200) {
@@ -180,6 +181,7 @@ class JobsRepository {
       final response = await _http.put(
         _uri(Endpoints.jobDetail(id)),
         body: jsonEncode(payload),
+        headers: {'Content-Type': 'application/json'},
       );
       final body = jsonDecode(response.body);
       if (response.statusCode != 200) {

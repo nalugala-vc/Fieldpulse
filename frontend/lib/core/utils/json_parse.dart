@@ -1,7 +1,18 @@
 int jsonInt(dynamic value) {
+  if (value == null) {
+    throw FormatException('Expected int, got null');
+  }
   if (value is int) return value;
   if (value is num) return value.toInt();
-  return int.parse(value.toString());
+  final s = value.toString().trim();
+  if (s.isEmpty || s == 'null') {
+    throw FormatException('Expected int, got "$s"');
+  }
+  final parsed = int.tryParse(s);
+  if (parsed == null) {
+    throw FormatException('Invalid radix-10 number: "$s"');
+  }
+  return parsed;
 }
 
 DateTime jsonDateTime(String? value) {
