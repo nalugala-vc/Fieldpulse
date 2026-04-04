@@ -92,17 +92,19 @@ class Command(BaseCommand):
 
         Job.objects.filter(customer_name__startswith='Phase3 Demo —').delete()
 
-        now = timezone.now()
-        triple = [
-            ('Phase3 Demo — HVAC', s_hvac),
-            ('Phase3 Demo — Plumbing', s_plumb),
-            ('Phase3 Demo — Electrical v2', s_elec_v2),
+        # Real addresses so navigation / geocoding works in the demo app.
+        demo_entries = [
+            ('Phase3 Demo — HVAC',           s_hvac,    '+15555550101', '350 5th Ave, New York, NY 10118'),
+            ('Phase3 Demo — Plumbing',        s_plumb,   '+15555550102', '1600 Pennsylvania Ave NW, Washington, DC 20500'),
+            ('Phase3 Demo — Electrical v2',   s_elec_v2, '+15555550103', '1 Infinite Loop, Cupertino, CA 95014'),
         ]
-        for i, (name, schema) in enumerate(triple, start=1):
+
+        now = timezone.now()
+        for i, (name, schema, phone, address) in enumerate(demo_entries, start=1):
             job = Job.objects.create(
                 customer_name=name,
-                customer_phone=f'+155555501{i:02d}',
-                address=f'{100 + i} Seed Street',
+                customer_phone=phone,
+                address=address,
                 description='Seeded job for Phase 3 checklist workflow.',
                 notes='',
                 scheduled_start=now + timedelta(days=i),
@@ -111,7 +113,7 @@ class Command(BaseCommand):
                 assigned_technician=tech,
                 checklist_schema=schema,
             )
-            self.stdout.write(self.style.SUCCESS(f'Created job #{job.id} ({name})'))
+            self.stdout.write(self.style.SUCCESS(f'Created job #{job.id} ({name}) @ {address}'))
 
         self.stdout.write(
             self.style.SUCCESS(

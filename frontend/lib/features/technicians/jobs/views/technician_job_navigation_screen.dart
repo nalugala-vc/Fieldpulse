@@ -1,7 +1,8 @@
+import 'dart:math' show asin, cos, sin, sqrt;
+
 import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/core/jobs/models/job_models.dart';
-import 'package:fieldpulse/core/routes/app_routes.dart' show AppRoutePaths;
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:fieldpulse/features/technicians/jobs/data/osrm_directions_service.dart';
@@ -87,17 +88,45 @@ class _TechnicianJobNavigationScreenState
   Future<void> _resolveDestination(JobDetail detail) async {
     final s = detail.summary;
     LatLng? dest;
-    if (s.latitude != null && s.longitude != null) {
-      dest = LatLng(s.latitude!, s.longitude!);
-    } else if (s.address.trim().isNotEmpty) {
-      dest = await geocodeJobAddress(s.address);
-      if (dest == null) {
-        _routeNote =
-            'Could not find coordinates for this address. Try opening Maps below.';
+    final address = s.address.trim();
+
+    // 1. Try geocoding the address text first — Nominatim gives a coordinate
+    //    that OSRM's road network is guaranteed to know about.
+    if (address.isNotEmpty) {
+      final geocoded = await geocodeJobAddress(address);
+      if (geocoded != null) {
+        debugPrint(
+          'Navigation: geocoded "$address" → '
+          '(${geocoded.latitude.toStringAsFixed(6)}, '
+          '${geocoded.longitude.toStringAsFixed(6)})',
+        );
+        dest = geocoded;
+      } else {
+        debugPrint('Navigation: Nominatim returned null for "$address"');
       }
-    } else {
-      _routeNote = 'This job has no address coordinates yet.';
     }
+
+    // 2. Fall back to stored lat/lon only when geocoding fails.
+    if (dest == null && s.latitude != null && s.longitude != null) {
+      final stored = normalizeJobCoordinates(s.latitude, s.longitude);
+      if (stored != null) {
+        debugPrint(
+          'Navigation: using stored coordinates '
+          '(${stored.latitude.toStringAsFixed(6)}, '
+          '${stored.longitude.toStringAsFixed(6)})',
+        );
+        dest = stored;
+      } else {
+        debugPrint('Navigation: stored lat/lon are invalid after normalization');
+      }
+    }
+
+    if (dest == null) {
+      _routeNote = address.isEmpty
+          ? 'This job has no address or coordinates yet.'
+          : 'Could not locate this address. Tap "Open in Maps" to navigate.';
+    }
+
     if (!mounted) return;
     setState(() => _destination = dest);
   }
@@ -111,19 +140,56 @@ class _TechnicianJobNavigationScreenState
     setState(() => _userLocation = user);
 
     if (user != null) {
-      final route = await _routing.fetchRoute(from: user, to: dest);
+      debugPrint(
+        'Navigation: user location '
+        '(${user.latitude.toStringAsFixed(6)}, '
+        '${user.longitude.toStringAsFixed(6)})',
+      );
+      debugPrint(
+        'Navigation: destination '
+        '(${dest.latitude.toStringAsFixed(6)}, '
+        '${dest.longitude.toStringAsFixed(6)})',
+      );
+
+      // Skip routing when the two points are clearly on different continental
+      // road networks (e.g. simulator faking a location in another continent).
+      // 800 km covers intra-country routes; anything beyond that is cross-ocean.
+      final distanceKm = _haversineKm(user, dest);
+      debugPrint('Navigation: distance to job ≈ ${distanceKm.round()} km');
+
+      if (distanceKm > 800) {
+        if (!mounted) return;
+        setState(() {
+          _routeNote =
+              'Your device location is far from this job site (${distanceKm.round()} km). '
+              'Tap "Open in Maps" for full GPS navigation.';
+        });
+        return;
+      }
+
+      String? routeCode;
+      final route = await _routing.fetchRoute(
+        from: user,
+        to: dest,
+        onFailureCode: (c) => routeCode = c,
+      );
       if (!mounted) return;
       setState(() {
         _route = route;
         if (route == null) {
-          _routeNote ??=
-              'Could not load a driving route. You can still open turn-by-turn in Maps.';
+          if (routeCode == 'NoRoute' || routeCode == 'NoSegment') {
+            _routeNote ??=
+                'No driving route found to this address. Tap "Open in Maps" for GPS navigation.';
+          } else {
+            _routeNote ??=
+                'Could not load a driving route. Tap "Open in Maps" for GPS navigation.';
+          }
         }
       });
     } else {
       setState(() {
         _routeNote ??=
-            'Location off or denied — map shows the job site. Enable location for in-app steps, or open Maps.';
+            'Location off or denied — map shows the job site. Enable location for in-app steps, or tap "Open in Maps".';
       });
     }
   }
@@ -191,18 +257,29 @@ class _TechnicianJobNavigationScreenState
 
   Future<void> _openInSystemMaps() async {
     final dest = _destination;
-    if (dest == null) return;
-    final lat = dest.latitude;
-    final lng = dest.longitude;
-    final uri = _mapsDirectionsUri(lat, lng);
+    final address = _detail?.summary.address.trim() ?? '';
+    Uri uri;
+    if (dest != null) {
+      // Geocoded coordinates are the most reliable — they point to the exact
+      // pin regardless of how the Maps app localises or spells the address.
+      uri = _mapsDirectionsUri(dest.latitude, dest.longitude);
+    } else if (address.isNotEmpty) {
+      uri = _mapsDirectionsUriByAddress(address);
+    } else {
+      return;
+    }
     try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {}
   }
 
-  Future<void> _openJobDetail() async {
-    if (!mounted) return;
-    context.push(AppRoutePaths.technicianJob(widget.jobId));
+  Future<void> _dialCustomer(String raw) async {
+    final digits = raw.replaceAll(RegExp(r'[^\d+]'), '');
+    if (digits.isEmpty) return;
+    final uri = Uri(scheme: 'tel', path: digits);
+    try {
+      await launchUrl(uri);
+    } catch (_) {}
   }
 
   @override
@@ -337,63 +414,77 @@ class _TechnicianJobNavigationScreenState
                 child: CircularProgressIndicator(color: AppPallete.cypress),
               ),
             ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-              child: Row(
-                children: [
-                  Material(
-                    color: Colors.white,
-                    shape: const CircleBorder(),
-                    elevation: 2,
-                    child: IconButton(
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      color: AppPallete.cypress,
-                      onPressed: () => context.pop(),
-                    ),
-                  ),
-                  const Spacer(),
-                  Material(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    elevation: 2,
-                    child: InkWell(
-                      onTap: _bootstrap,
-                      borderRadius: BorderRadius.circular(24),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                child: Row(
+                  children: [
+                    Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      elevation: 2,
+                      child: IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.my_location_rounded,
-                                size: 20, color: AppPallete.cypress),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Refresh',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontWeight: FontWeight.w600,
-                                color: AppPallete.cypress,
-                                fontSize: 14,
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        color: AppPallete.cypress,
+                        onPressed: () => context.pop(),
+                      ),
+                    ),
+                    const Spacer(),
+                    Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      elevation: 2,
+                      child: InkWell(
+                        onTap: _bootstrap,
+                        borderRadius: BorderRadius.circular(24),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.my_location_rounded,
+                                  size: 20, color: AppPallete.cypress),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Refresh',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppPallete.cypress,
+                                  fontSize: 14,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-          if (detail != null && dest != null)
+          if (detail != null)
             DraggableScrollableSheet(
-              initialChildSize: 0.32,
+              initialChildSize: 0.36,
               minChildSize: 0.22,
-              maxChildSize: 0.78,
+              maxChildSize: 0.92,
               builder: (context, scrollController) {
+                final j = detail.summary;
+                final fmt = DateFormat.yMMMEd().add_jm();
+                final cr = detail.checklistResponse;
                 return Material(
                   color: AppPallete.scaffoldBg,
                   borderRadius: const BorderRadius.vertical(
@@ -406,14 +497,17 @@ class _TechnicianJobNavigationScreenState
                     slivers: [
                       SliverToBoxAdapter(
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             const SizedBox(height: 10),
-                            Container(
-                              width: 40,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: AppPallete.fieldpulseGrey,
-                                borderRadius: BorderRadius.circular(4),
+                            Center(
+                              child: Container(
+                                width: 40,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: AppPallete.fieldpulseGrey,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
                               ),
                             ),
                             const SizedBox(height: 16),
@@ -424,37 +518,187 @@ class _TechnicianJobNavigationScreenState
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    detail.summary.customerName,
+                                    j.customerName,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 20,
                                       fontWeight: FontWeight.w700,
                                       color: AppPallete.cypress,
                                     ),
                                   ),
-                                  if (detail.summary.address.isNotEmpty) ...[
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      detail.summary.address,
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 14,
-                                        height: 1.35,
-                                        color: AppPallete.greyColor,
+                                  const SizedBox(height: 8),
+                                  _sheetSectionTitle('Status'),
+                                  Text(
+                                    _statusLabel(j.status),
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      color: j.status == 'cancelled'
+                                          ? AppPallete.error
+                                          : AppPallete.cypress,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  _sheetSectionTitle('Schedule'),
+                                  Text(
+                                    '${fmt.format(j.scheduledStart.toLocal())} → ${fmt.format(j.scheduledEnd.toLocal())}',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 15,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  _sheetSectionTitle('Address'),
+                                  Text(
+                                    j.address.isEmpty ? '—' : j.address,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 15,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                  if (j.customerPhone.isNotEmpty) ...[
+                                    const SizedBox(height: 16),
+                                    _sheetSectionTitle('Phone'),
+                                    InkWell(
+                                      onTap: () => _dialCustomer(j.customerPhone),
+                                      child: Text(
+                                        j.customerPhone,
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 15,
+                                          height: 1.4,
+                                          color: AppPallete.cypress,
+                                          decoration: TextDecoration.underline,
+                                          decorationColor: AppPallete.cypress,
+                                        ),
                                       ),
                                     ),
                                   ],
-                                  const SizedBox(height: 8),
+                                  const SizedBox(height: 16),
+                                  _sheetSectionTitle('Description'),
                                   Text(
-                                    _scheduleLine(detail.summary),
+                                    j.description.isEmpty ? '—' : j.description,
                                     style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppPallete.black,
+                                      fontSize: 15,
+                                      height: 1.4,
                                     ),
                                   ),
+                                  const SizedBox(height: 16),
+                                  _sheetSectionTitle('Notes'),
+                                  Text(
+                                    j.notes.isEmpty ? '—' : j.notes,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 15,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                  if (j.assignedTechnicianName != null &&
+                                      j.assignedTechnicianName!.isNotEmpty) ...[
+                                    const SizedBox(height: 16),
+                                    _sheetSectionTitle('Assigned to'),
+                                    Text(
+                                      j.assignedTechnicianName!,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 15,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ],
+                                  if (detail.checklistSchema != null) ...[
+                                    const SizedBox(height: 16),
+                                    _sheetSectionTitle('Checklist schema'),
+                                    Text(
+                                      '${detail.checklistSchema!.jobType} v${detail.checklistSchema!.version}',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 15,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ],
+                                  if (cr != null) ...[
+                                    const SizedBox(height: 16),
+                                    _sheetSectionTitle('Submitted checklist'),
+                                    Text(
+                                      'Status: ${cr.status}'
+                                      '${cr.submittedAt != null ? ' · ${fmt.format(cr.submittedAt!.toLocal())}' : ''}',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 13,
+                                        color: AppPallete.greyColor,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Card(
+                                      elevation: 0,
+                                      color: AppPallete.cloudwhite,
+                                      surfaceTintColor: Colors.transparent,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        side: const BorderSide(
+                                          color: AppPallete.fieldpulseGrey,
+                                        ),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(12),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            if (cr.fieldValues.isEmpty)
+                                              Text(
+                                                'No field values recorded.',
+                                                style: GoogleFonts
+                                                    .plusJakartaSans(
+                                                  color: AppPallete.greyColor,
+                                                ),
+                                              )
+                                            else
+                                              ...cr.fieldValues.entries.map(
+                                                (e) => Padding(
+                                                  padding: const EdgeInsets.only(
+                                                    bottom: 10,
+                                                  ),
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        e.key,
+                                                        style: GoogleFonts
+                                                            .plusJakartaSans(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: AppPallete
+                                                              .greyColor,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      SelectableText(
+                                                        e.value?.toString() ??
+                                                            '—',
+                                                        style: GoogleFonts
+                                                            .plusJakartaSans(
+                                                          fontSize: 15,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    if (cr.mediaUploads.isNotEmpty) ...[
+                                      const SizedBox(height: 12),
+                                      _sheetSectionTitle('Photos & signatures'),
+                                      ...cr.mediaUploads.map(_navigationMediaTile),
+                                    ],
+                                  ],
+                                  const SizedBox(height: 16),
+                                  _sheetSectionTitle('Directions'),
                                   if (_route != null &&
                                       _route!.distanceMeters != null &&
-                                      _route!.durationSeconds != null) ...[
-                                    const SizedBox(height: 6),
+                                      _route!.durationSeconds != null)
                                     Text(
                                       '${_formatDistance(_route!.distanceMeters!)} · ${_formatDuration(_route!.durationSeconds!)}',
                                       style: GoogleFonts.plusJakartaSans(
@@ -462,9 +706,8 @@ class _TechnicianJobNavigationScreenState
                                         color: AppPallete.greyColor,
                                       ),
                                     ),
-                                  ],
                                   if (_routeNote != null) ...[
-                                    const SizedBox(height: 10),
+                                    const SizedBox(height: 8),
                                     Text(
                                       _routeNote!,
                                       style: GoogleFonts.plusJakartaSans(
@@ -481,33 +724,22 @@ class _TechnicianJobNavigationScreenState
                             Padding(
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 20),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton(
-                                      onPressed: _openJobDetail,
-                                      child: Text(
-                                        'Job details',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton(
+                                  style: AppTheme.primaryCtaElevated,
+                                  onPressed:
+                                      (dest != null ||
+                                              j.address.trim().isNotEmpty)
+                                          ? _openInSystemMaps
+                                          : null,
+                                  child: Text(
+                                    'Open in Maps',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: ElevatedButton(
-                                      style: AppTheme.primaryCtaElevated,
-                                      onPressed: _openInSystemMaps,
-                                      child: Text(
-                                        'Open in Maps',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                             const SizedBox(height: 20),
@@ -619,9 +851,109 @@ class _TechnicianJobNavigationScreenState
     );
   }
 
-  static String _scheduleLine(JobSummary s) {
-    final fmt = DateFormat.yMMMd().add_jm();
-    return '${fmt.format(s.scheduledStart.toLocal())} – ${fmt.format(s.scheduledEnd.toLocal())}';
+  /// Haversine distance in kilometres — fast enough for a once-per-load check.
+  static double _haversineKm(LatLng a, LatLng b) {
+    const r = 6371.0;
+    final dLat = _deg2rad(b.latitude - a.latitude);
+    final dLon = _deg2rad(b.longitude - a.longitude);
+    final sinLat = sin(dLat / 2);
+    final sinLon = sin(dLon / 2);
+    final h = sinLat * sinLat +
+        cos(_deg2rad(a.latitude)) * cos(_deg2rad(b.latitude)) * sinLon * sinLon;
+    return 2 * r * asin(sqrt(h));
+  }
+
+  static double _deg2rad(double d) => d * 3.141592653589793 / 180;
+
+  Widget _sheetSectionTitle(String t) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        t,
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: AppPallete.greyColor,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+
+  static String _statusLabel(String status) {
+    switch (status) {
+      case 'in_progress':
+        return 'In progress';
+      case 'completed':
+        return 'Completed';
+      case 'cancelled':
+        return 'Cancelled';
+      default:
+        return 'Pending';
+    }
+  }
+
+  Widget _navigationMediaTile(ChecklistMediaRef m) {
+    final label =
+        m.isSignature ? 'Signature · ${m.fieldKey}' : 'Photo · ${m.fieldKey}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppPallete.greyColor,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (m.url.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: AspectRatio(
+                aspectRatio: 16 / 10,
+                child: Image.network(
+                  m.url,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: AppPallete.fieldpulseGrey,
+                    alignment: Alignment.center,
+                    child: Text(
+                      'Could not load image',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        color: AppPallete.greyColor,
+                      ),
+                    ),
+                  ),
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return Container(
+                      color: AppPallete.fieldpulseGrey.withValues(alpha: 0.3),
+                      alignment: Alignment.center,
+                      child: const CircularProgressIndicator(
+                        color: AppPallete.cypress,
+                        strokeWidth: 2,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            )
+          else
+            Text(
+              'File not yet available (no URL).',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13,
+                color: AppPallete.greyColor,
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   static String _formatDistance(double m) {
@@ -650,6 +982,25 @@ Uri _mapsDirectionsUri(double lat, double lng) {
     default:
       return Uri.parse(
         'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving',
+      );
+  }
+}
+
+/// Navigate using the raw address string — more reliable than coordinates
+/// when the job's stored lat/lon is test data or in the wrong region.
+Uri _mapsDirectionsUriByAddress(String address) {
+  final encoded = Uri.encodeComponent(address);
+  if (kIsWeb) {
+    return Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=$encoded&travelmode=driving',
+    );
+  }
+  switch (defaultTargetPlatform) {
+    case TargetPlatform.iOS:
+      return Uri.parse('http://maps.apple.com/?daddr=$encoded&dirflg=d');
+    default:
+      return Uri.parse(
+        'https://www.google.com/maps/dir/?api=1&destination=$encoded&travelmode=driving',
       );
   }
 }

@@ -78,31 +78,29 @@ class TechnicianJobsTimeline extends StatelessWidget {
             ),
           );
         },
-        connectorBuilder: (_, index, __) => SolidLineConnector(
-          color: _segmentConnectorColor(jobs, now, index),
-          thickness: 2,
-        ),
+        connectorBuilder: (_, index, __) {
+          final color = _segmentConnectorColor(jobs, now, index);
+          return DecoratedLineConnector(
+            decoration: BoxDecoration(color: color),
+          );
+        },
       ),
     );
   }
 }
 
-/// Line between job [upperIndex] and [upperIndex + 1]; red if either side is overdue.
+/// Connector color for the line drawn AFTER (below) job at [index].
+/// Red when that job is overdue; green otherwise.
 Color _segmentConnectorColor(
   List<JobSummary> jobs,
   DateTime now,
-  int upperIndex,
+  int index,
 ) {
-  if (jobs.isEmpty || upperIndex < 0 || upperIndex + 1 >= jobs.length) {
-    return AppPallete.softjade;
-  }
-  final a = technicianTimelineKindFor(jobs[upperIndex], now);
-  final b = technicianTimelineKindFor(jobs[upperIndex + 1], now);
-  if (a == TechnicianJobTimelineKind.overdue ||
-      b == TechnicianJobTimelineKind.overdue) {
-    return AppPallete.error;
-  }
-  return AppPallete.softjade;
+  if (index < 0 || index >= jobs.length) return AppPallete.softjade;
+  final kind = technicianTimelineKindFor(jobs[index], now);
+  return kind == TechnicianJobTimelineKind.overdue
+      ? AppPallete.error
+      : AppPallete.softjade;
 }
 
 class _TimelineJobCard extends StatelessWidget {

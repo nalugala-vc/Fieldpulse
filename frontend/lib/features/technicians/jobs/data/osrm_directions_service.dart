@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
@@ -8,74 +10,259 @@ const _nominatimHeaders = {
   'Accept-Language': 'en',
 };
 
+/// Normalizes job/API coordinates. Swaps axes when the latitude field clearly
+/// holds a longitude (|lat| > 90 and |lon| ≤ 90), which would otherwise make
+/// OSRM return HTTP 400.
+LatLng? normalizeJobCoordinates(double? latitude, double? longitude) {
+  if (latitude == null || longitude == null) return null;
+  if (latitude.isNaN || longitude.isNaN) return null;
+  if (latitude.isInfinite || longitude.isInfinite) return null;
+  var lat = latitude;
+  var lon = longitude;
+  if (lat.abs() > 90 && lon.abs() <= 90 && lat.abs() <= 180) {
+    lat = longitude;
+    lon = latitude;
+  }
+  if (lat.abs() > 90 || lon.abs() > 180) return null;
+  return LatLng(lat, lon);
+}
+
+bool _isValidWgs84(LatLng p) {
+  final lat = p.latitude;
+  final lon = p.longitude;
+  if (lat.isNaN || lon.isNaN || lat.isInfinite || lon.isInfinite) {
+    return false;
+  }
+  return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+}
+
 /// Public OSRM demo server — fine for development; use your own routing stack in production.
 class OsrmDirectionsService {
   OsrmDirectionsService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
 
-  static const _osrmBase = 'https://router.project-osrm.org/route/v1/driving';
+  /// Demo server — often slow or overloaded; we race a mirror as well.
+  static const _osrmBases = [
+    'https://router.project-osrm.org/route/v1/driving',
+    'https://routing.openstreetmap.de/routed-car/route/v1/driving',
+  ];
+
+  static const _osrmHeaders = {
+    'User-Agent': 'FieldPulse/1.0 (mobile app; job navigation)',
+  };
+
+  static const _perAttemptTimeout = Duration(seconds: 22);
+  static const _overallTimeout = Duration(seconds: 40);
+
+  static Uri _osrmUri(String base, String coordSegment) {
+    final baseUri = Uri.parse(base);
+    final path = '${baseUri.path}/$coordSegment';
+    return baseUri.replace(
+      path: path,
+      queryParameters: const {
+        'overview': 'full',
+        'geometries': 'geojson',
+        'steps': 'true',
+      },
+    );
+  }
 
   /// Driving route with step-by-step maneuvers and geometry as [LatLng] (lat, lon order).
+  ///
+  /// [onFailureCode] is called (before returning null) with the OSRM error
+  /// code string (e.g. `'NoRoute'`, `'NoSegment'`) when all servers agree on
+  /// the reason.  Useful for showing specific UI notes.
   Future<OsrmRouteResult?> fetchRoute({
     required LatLng from,
     required LatLng to,
+    void Function(String code)? onFailureCode,
   }) async {
-    final coord =
-        '${from.longitude},${from.latitude};${to.longitude},${to.latitude}';
-    final uri = Uri.parse(
-      '$_osrmBase/$coord?overview=full&geometries=geojson&steps=true',
-    );
-    try {
-      final res = await _client
-          .get(uri, headers: {'User-Agent': 'FieldPulse/1.0'})
-          .timeout(const Duration(seconds: 25));
-      if (res.statusCode != 200) return null;
-      final body = jsonDecode(res.body);
-      if (body is! Map<String, dynamic>) return null;
-      final routes = body['routes'] as List<dynamic>?;
-      if (routes == null || routes.isEmpty) return null;
-      final route = routes.first as Map<String, dynamic>;
-      final geometry = route['geometry'];
-      final points = _parseGeometry(geometry);
-      if (points.isEmpty) return null;
-
-      final legs = route['legs'] as List<dynamic>?;
-      final steps = <TurnByTurnStep>[];
-      if (legs != null) {
-        for (final leg in legs) {
-          if (leg is! Map<String, dynamic>) continue;
-          final stepList = leg['steps'] as List<dynamic>?;
-          if (stepList == null) continue;
-          for (final s in stepList) {
-            if (s is! Map<String, dynamic>) continue;
-            final dist = (s['distance'] as num?)?.toDouble() ?? 0;
-            final dur = (s['duration'] as num?)?.toInt() ?? 0;
-            final text = _instructionForStep(s);
-            steps.add(TurnByTurnStep(
-              instruction: text,
-              distanceMeters: dist,
-              durationSeconds: dur,
-            ));
-          }
-        }
+    if (!_isValidWgs84(from) || !_isValidWgs84(to)) {
+      if (kDebugMode) {
+        debugPrint(
+          'OsrmDirectionsService: invalid WGS84 coordinates '
+          'from=(${from.latitude},${from.longitude}) '
+          'to=(${to.latitude},${to.longitude})',
+        );
       }
+      return null;
+    }
 
-      final dist = (route['distance'] as num?)?.toDouble();
-      final dur = (route['duration'] as num?)?.toDouble();
+    final coordSegment =
+        '${from.longitude.toStringAsFixed(6)},${from.latitude.toStringAsFixed(6)};'
+        '${to.longitude.toStringAsFixed(6)},${to.latitude.toStringAsFixed(6)}';
 
-      return OsrmRouteResult(
-        points: points,
-        steps: steps,
-        distanceMeters: dist,
-        durationSeconds: dur,
+    final completer = Completer<OsrmRouteResult?>();
+    var pending = _osrmBases.length;
+    // Track failure codes; if every attempt gives the same code, surface it.
+    final failureCodes = <String>[];
+
+    void finishAttempt(OsrmRouteResult? r, {String? failureCode}) {
+      if (completer.isCompleted) return;
+      if (r != null) {
+        completer.complete(r);
+        return;
+      }
+      if (failureCode != null) failureCodes.add(failureCode);
+      pending--;
+      if (pending == 0) {
+        if (onFailureCode != null && failureCodes.isNotEmpty) {
+          // Surface the most common code; prefer NoRoute over generic errors.
+          final code = failureCodes.contains('NoRoute')
+              ? 'NoRoute'
+              : failureCodes.first;
+          onFailureCode(code);
+        }
+        completer.complete(null);
+      }
+    }
+
+    for (final base in _osrmBases) {
+      final uri = _osrmUri(base, coordSegment);
+      unawaited(
+        _fetchRouteSingle(uri).then((r) => finishAttempt(r)).catchError(
+          (Object e) {
+            final code = e is _OsrmCodeException ? e.code : null;
+            if (kDebugMode && e is! _OsrmCodeException) {
+              debugPrint('OsrmDirectionsService: $uri failed: $e');
+            }
+            finishAttempt(null, failureCode: code);
+          },
+        ),
       );
-    } catch (_) {
+    }
+
+    try {
+      return await completer.future.timeout(_overallTimeout);
+    } on TimeoutException {
+      if (kDebugMode) {
+        debugPrint('OsrmDirectionsService: all OSRM attempts timed out');
+      }
       return null;
     }
   }
 
+  Future<OsrmRouteResult?> _fetchRouteSingle(Uri uri) async {
+    final res = await _client
+        .get(uri, headers: _osrmHeaders)
+        .timeout(_perAttemptTimeout);
+
+    // Parse body regardless of status — OSRM often returns 400 + JSON code.
+    Map<String, dynamic>? decoded;
+    try {
+      final raw = jsonDecode(res.body);
+      if (raw is Map<String, dynamic>) decoded = raw;
+    } catch (_) {}
+
+    if (res.statusCode != 200) {
+      final code = decoded?['code']?.toString();
+      if (code != null) {
+        if (kDebugMode) {
+          debugPrint(
+            'OsrmDirectionsService: HTTP ${res.statusCode} ${uri.host} '
+            'code=$code ${decoded?['message'] ?? ''}',
+          );
+        }
+        throw _OsrmCodeException(code);
+      }
+      if (kDebugMode) {
+        final snippet = res.body.length > 240
+            ? '${res.body.substring(0, 240)}…'
+            : res.body;
+        debugPrint(
+          'OsrmDirectionsService: HTTP ${res.statusCode} for ${uri.host} '
+          '$snippet',
+        );
+      }
+      return null;
+    }
+
+    if (decoded == null) return null;
+
+    final code = decoded['code']?.toString();
+    if (code != null && code != 'Ok') {
+      if (kDebugMode) {
+        debugPrint(
+          'OsrmDirectionsService: ${uri.host} code=$code '
+          '${decoded['message'] ?? ''}',
+        );
+      }
+      throw _OsrmCodeException(code);
+    }
+
+    final routes = decoded['routes'] as List<dynamic>?;
+    if (routes == null || routes.isEmpty) return null;
+    final route = routes.first;
+    if (route is! Map<String, dynamic>) return null;
+
+    final points = _routePolylinePoints(route);
+    if (points.isEmpty) return null;
+
+    final legs = route['legs'] as List<dynamic>?;
+    final steps = <TurnByTurnStep>[];
+    if (legs != null) {
+      for (final leg in legs) {
+        if (leg is! Map<String, dynamic>) continue;
+        final stepList = leg['steps'] as List<dynamic>?;
+        if (stepList == null) continue;
+        for (final s in stepList) {
+          if (s is! Map<String, dynamic>) continue;
+          final dist = (s['distance'] as num?)?.toDouble() ?? 0;
+          final dur = (s['duration'] as num?)?.toInt() ?? 0;
+          final text = _instructionForStep(s);
+          steps.add(TurnByTurnStep(
+            instruction: text,
+            distanceMeters: dist,
+            durationSeconds: dur,
+          ));
+        }
+      }
+    }
+
+    final dist = (route['distance'] as num?)?.toDouble();
+    final dur = (route['duration'] as num?)?.toDouble();
+
+    return OsrmRouteResult(
+      points: points,
+      steps: steps,
+      distanceMeters: dist,
+      durationSeconds: dur,
+    );
+  }
+
+  /// Prefer full-route geometry; fall back to merging per-step GeoJSON or encoded polyline.
+  List<LatLng> _routePolylinePoints(Map<String, dynamic> route) {
+    final fromTop = _parseGeometry(route['geometry']);
+    if (fromTop.isNotEmpty) return fromTop;
+    return _mergeStepGeometries(route['legs'] as List<dynamic>?);
+  }
+
+  List<LatLng> _mergeStepGeometries(List<dynamic>? legs) {
+    final out = <LatLng>[];
+    if (legs == null) return out;
+    for (final leg in legs) {
+      if (leg is! Map<String, dynamic>) continue;
+      final stepList = leg['steps'] as List<dynamic>?;
+      if (stepList == null) continue;
+      for (final s in stepList) {
+        if (s is! Map<String, dynamic>) continue;
+        final pts = _parseGeometry(s['geometry']);
+        if (pts.isEmpty) continue;
+        if (out.isNotEmpty && pts.first == out.last) {
+          out.addAll(pts.skip(1));
+        } else {
+          out.addAll(pts);
+        }
+      }
+    }
+    return out;
+  }
+
   List<LatLng> _parseGeometry(dynamic geometry) {
+    if (geometry is String && geometry.isNotEmpty) {
+      return _decodePolyline(geometry);
+    }
     if (geometry is Map<String, dynamic>) {
       final type = geometry['type']?.toString();
       final coords = geometry['coordinates'];
@@ -84,6 +271,40 @@ class OsrmDirectionsService {
       }
     }
     return const [];
+  }
+
+  /// Google-encoded polyline (precision 5), as returned by OSRM with `geometries=polyline`.
+  List<LatLng> _decodePolyline(String encoded) {
+    final points = <LatLng>[];
+    var index = 0;
+    var lat = 0;
+    var lng = 0;
+    final len = encoded.length;
+    while (index < len) {
+      var b = 0;
+      var shift = 0;
+      var result = 0;
+      do {
+        b = encoded.codeUnitAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      final dlat = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+      lat += dlat;
+
+      shift = 0;
+      result = 0;
+      do {
+        b = encoded.codeUnitAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      final dlng = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+      lng += dlng;
+
+      points.add(LatLng(lat / 1e5, lng / 1e5));
+    }
+    return points;
   }
 
   List<LatLng> _coordsToLatLng(List<dynamic> coords) {
@@ -123,6 +344,11 @@ class OsrmRouteResult {
   final List<TurnByTurnStep> steps;
   final double? distanceMeters;
   final double? durationSeconds;
+}
+
+class _OsrmCodeException implements Exception {
+  const _OsrmCodeException(this.code);
+  final String code;
 }
 
 String _instructionForStep(Map<String, dynamic> step) {
@@ -218,8 +444,7 @@ Future<LatLng?> geocodeJobAddress(String address) async {
     if (row is! Map<String, dynamic>) return null;
     final lat = double.tryParse(row['lat']?.toString() ?? '');
     final lon = double.tryParse(row['lon']?.toString() ?? '');
-    if (lat == null || lon == null) return null;
-    return LatLng(lat, lon);
+    return normalizeJobCoordinates(lat, lon);
   } catch (_) {
     return null;
   }
