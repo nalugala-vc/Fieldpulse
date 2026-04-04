@@ -5,6 +5,15 @@ class Endpoints {
   static const jobs = '/api/jobs/';
   static const technicians = '/api/users/technicians/';
   static const techniciansOverview = '/api/users/technicians/overview/';
+  static const invitations = '/api/invitations/';
+
+  static String technicianDetail(int id) => '/api/users/technicians/$id/';
+
+  static String technicianSuspend(int id) =>
+      '/api/users/technicians/$id/suspend/';
+
+  static String technicianActivate(int id) =>
+      '/api/users/technicians/$id/activate/';
   static const checklistSchemas = '/api/checklists/schemas/';
 
   static String checklistSchemaDetail(int id) => '/api/checklists/schemas/$id/';

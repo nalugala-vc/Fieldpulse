@@ -17,9 +17,15 @@ class TechnicianOverviewModel {
 
   factory TechnicianOverviewModel.fromJson(Map<String, dynamic> json) {
     final nested = json['technician'];
-    final Map<String, dynamic> techSource = nested is Map<String, dynamic>
-        ? Map<String, dynamic>.from(nested)
-        : json;
+    final Map<String, dynamic> techSource;
+    if (nested is Map<String, dynamic>) {
+      techSource = Map<String, dynamic>.from(nested);
+      if (!techSource.containsKey('is_active') && json.containsKey('is_active')) {
+        techSource['is_active'] = json['is_active'];
+      }
+    } else {
+      techSource = json;
+    }
     return TechnicianOverviewModel(
       technician: TechnicianModel.fromJson(techSource),
       pendingJobCount: jsonInt(json['pending_job_count'] ?? 0),

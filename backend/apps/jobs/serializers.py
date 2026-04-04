@@ -11,7 +11,10 @@ User = get_user_model()
 
 
 def _technician_queryset():
-    return User.objects.filter(groups__name=TECHNICIAN_GROUP).distinct()
+    return (
+        User.objects.filter(groups__name=TECHNICIAN_GROUP, is_active=True)
+        .distinct()
+    )
 
 
 def _quantize_lat_lng(value):

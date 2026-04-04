@@ -151,3 +151,42 @@ class LogoutAPITests(APITestCase):
             format='json',
         )
         self.assertEqual(second.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class PasswordChangeAPITests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email='pwd@example.com',
+            password='OldPass123',
+        )
+        token = RefreshToken.for_user(self.user)
+        self.headers = {'HTTP_AUTHORIZATION': f'Bearer {token.access_token}'}
+        self.url = reverse('authentication:password-change')
+
+    def test_change_password_success(self):
+        res = self.client.post(
+            self.url,
+            {
+                'old_password': 'OldPass123',
+                'new_password': 'NewPass456',
+                'new_password_confirm': 'NewPass456',
+            },
+            format='json',
+            **self.headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('NewPass456'))
+
+    def test_change_password_wrong_old(self):
+        res = self.client.post(
+            self.url,
+            {
+                'old_password': 'wrong',
+                'new_password': 'NewPass456',
+                'new_password_confirm': 'NewPass456',
+            },
+            format='json',
+            **self.headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)

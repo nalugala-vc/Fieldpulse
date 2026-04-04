@@ -6,6 +6,7 @@ import 'package:fieldpulse/core/api/endpoints.dart';
 import 'package:fieldpulse/core/utils/failure/app_failure.dart';
 import 'package:fieldpulse/features/managers/jobs/models/technician_model.dart';
 import 'package:fieldpulse/features/managers/jobs/models/technician_overview_model.dart';
+import 'package:fieldpulse/features/managers/team/models/team_invitation_result.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:injectable/injectable.dart';
 
@@ -96,6 +97,116 @@ class ManagerCatalogRepository {
         }
       }
       return right<AppFailure, List<TechnicianOverviewModel>>(out);
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
+
+  Future<Either<AppFailure, TeamInvitationResult>> createInvitation({
+    required String email,
+    String? firstName,
+    String? lastName,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        'email': email.trim(),
+        if (firstName != null && firstName.isNotEmpty) 'first_name': firstName,
+        if (lastName != null && lastName.isNotEmpty) 'last_name': lastName,
+      };
+      final response = await _http.post(
+        _uri(Endpoints.invitations),
+        body: jsonEncode(body),
+        headers: {'Content-Type': 'application/json'},
+      );
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode != 201 && response.statusCode != 200) {
+        if (decoded is Map<String, dynamic>) {
+          return Left(AppFailure(_err(decoded)));
+        }
+        return Left(AppFailure('Failed to create invitation'));
+      }
+      if (decoded is! Map<String, dynamic>) {
+        return Left(AppFailure('Invalid invitation response'));
+      }
+      return Right(TeamInvitationResult.fromJson(decoded));
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
+
+  Future<Either<AppFailure, TechnicianModel>> updateTechnician(
+    int id, {
+    required String firstName,
+    required String lastName,
+    required String phoneNumber,
+  }) async {
+    try {
+      final response = await _http.patch(
+        _uri(Endpoints.technicianDetail(id)),
+        body: jsonEncode({
+          'first_name': firstName.trim(),
+          'last_name': lastName.trim(),
+          'phone_number': phoneNumber.trim(),
+        }),
+        headers: {'Content-Type': 'application/json'},
+      );
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode != 200) {
+        if (decoded is Map<String, dynamic>) {
+          return Left(AppFailure(_err(decoded)));
+        }
+        return Left(AppFailure('Failed to update team member'));
+      }
+      if (decoded is! Map<String, dynamic>) {
+        return Left(AppFailure('Invalid response'));
+      }
+      return Right(TechnicianModel.fromJson(decoded));
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
+
+  Future<Either<AppFailure, TechnicianModel>> suspendTechnician(int id) async {
+    try {
+      final response = await _http.post(
+        _uri(Endpoints.technicianSuspend(id)),
+        body: '{}',
+        headers: {'Content-Type': 'application/json'},
+      );
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode != 200) {
+        if (decoded is Map<String, dynamic>) {
+          return Left(AppFailure(_err(decoded)));
+        }
+        return Left(AppFailure('Failed to suspend team member'));
+      }
+      if (decoded is! Map<String, dynamic>) {
+        return Left(AppFailure('Invalid response'));
+      }
+      return Right(TechnicianModel.fromJson(decoded));
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
+
+  Future<Either<AppFailure, TechnicianModel>> activateTechnician(int id) async {
+    try {
+      final response = await _http.post(
+        _uri(Endpoints.technicianActivate(id)),
+        body: '{}',
+        headers: {'Content-Type': 'application/json'},
+      );
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode != 200) {
+        if (decoded is Map<String, dynamic>) {
+          return Left(AppFailure(_err(decoded)));
+        }
+        return Left(AppFailure('Failed to activate team member'));
+      }
+      if (decoded is! Map<String, dynamic>) {
+        return Left(AppFailure('Invalid response'));
+      }
+      return Right(TechnicianModel.fromJson(decoded));
     } catch (e) {
       return Left(AppFailure(e.toString()));
     }

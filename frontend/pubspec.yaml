@@ -58,6 +58,9 @@ dependencies:
   phone_numbers_parser: ^9.0.3
   flutter_map: ^8.2.2
   latlong2: ^0.9.1
+  flutter_slidable: ^4.0.3
+  package_info_plus: ^9.0.1
+  local_auth: ^2.3.0
 
 dev_dependencies:
   flutter_test:

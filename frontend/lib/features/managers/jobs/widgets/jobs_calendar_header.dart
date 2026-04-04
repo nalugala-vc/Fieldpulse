@@ -3,6 +3,7 @@ import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:heroicons/heroicons.dart';
 import 'package:intl/intl.dart';
 
 /// Long date (muted) + Today / weekday (prominent) above the horizontal
@@ -13,11 +14,13 @@ class JobsCalendarHeader extends StatelessWidget {
     required this.selectedDay,
     required this.onDateSelected,
     this.daysWithJobs = const {},
+    this.onNotificationsTap,
   });
 
   final DateTime selectedDay;
   final ValueChanged<DateTime> onDateSelected;
   final Set<DateTime> daysWithJobs;
+  final VoidCallback? onNotificationsTap;
 
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -37,27 +40,48 @@ class JobsCalendarHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  DateFormat.yMMMMd(locale).format(selected),
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: AppPallete.greyColor,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        DateFormat.yMMMMd(locale).format(selected),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: AppPallete.greyColor,
+                        ),
+                      ),
+                      spaceH4,
+                      Text(
+                        isToday
+                            ? 'Today'
+                            : DateFormat.EEEE(locale).format(selected),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: AppPallete.black,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                spaceH4,
-                Text(
-                  isToday ? 'Today' : DateFormat.EEEE(locale).format(selected),
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppPallete.black,
+                if (onNotificationsTap != null)
+                  IconButton(
+                    onPressed: onNotificationsTap,
+                    tooltip: 'Notifications',
+                    icon: HeroIcon(
+                      HeroIcons.bell,
+                      style: HeroIconStyle.outline,
+                      size: 26,
+                      color: AppPallete.cypress,
+                    ),
                   ),
-                ),
               ],
             ),
           ),

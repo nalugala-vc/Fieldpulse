@@ -63,6 +63,9 @@ class ManagerJobsPage extends StatelessWidget {
                       selectedDay: controller.selectedDay,
                       daysWithJobs: controller.daysWithJobs,
                       onDateSelected: controller.onDaySelected,
+                      onNotificationsTap: () => context.pushNamed(
+                        AppRouteNames.managerNotifications,
+                      ),
                     ),
                   ),
                   if (controller.listError != null)

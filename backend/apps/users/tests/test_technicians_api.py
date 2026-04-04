@@ -83,3 +83,51 @@ class TechniciansListAPITests(APITestCase):
         self.assertEqual(row['pending_job_count'], 1)
         self.assertEqual(row['completed_job_count'], 1)
         self.assertEqual(row['in_progress_job_count'], 0)
+        self.assertTrue(row['is_active'])
+
+    def test_manager_suspend_and_activate_technician(self):
+        url_s = reverse('users:technician-suspend', kwargs={'pk': self.tech.pk})
+        url_a = reverse('users:technician-activate', kwargs={'pk': self.tech.pk})
+        res = self.client.post(url_s, {}, format='json', **self.manager_headers)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertFalse(res.data['is_active'])
+        self.tech.refresh_from_db()
+        self.assertFalse(self.tech.is_active)
+
+        res2 = self.client.post(url_a, {}, format='json', **self.manager_headers)
+        self.assertEqual(res2.status_code, status.HTTP_200_OK)
+        self.assertTrue(res2.data['is_active'])
+
+    def test_technician_cannot_suspend(self):
+        url_s = reverse('users:technician-suspend', kwargs={'pk': self.tech.pk})
+        res = self.client.post(url_s, {}, format='json', **self.tech_headers)
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_manager_patches_technician_profile(self):
+        url = reverse('users:technician-detail', kwargs={'pk': self.tech.pk})
+        res = self.client.patch(
+            url,
+            {
+                'first_name': 'Pat',
+                'last_name': 'Lee',
+                'phone_number': '+15551234567',
+            },
+            format='json',
+            **self.manager_headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['first_name'], 'Pat')
+        self.assertEqual(res.data['last_name'], 'Lee')
+        self.assertEqual(res.data['phone_number'], '+15551234567')
+        self.tech.refresh_from_db()
+        self.assertEqual(self.tech.first_name, 'Pat')
+
+    def test_technician_cannot_patch_peer(self):
+        url = reverse('users:technician-detail', kwargs={'pk': self.tech.pk})
+        res = self.client.patch(
+            url,
+            {'first_name': 'Hax'},
+            format='json',
+            **self.tech_headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)

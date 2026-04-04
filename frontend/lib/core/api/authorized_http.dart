@@ -32,6 +32,15 @@ class AuthorizedHttp {
         (h) => http.put(url, headers: {...h, ...?headers}, body: body),
       );
 
+  Future<http.Response> patch(
+    Uri url, {
+    Object? body,
+    Map<String, String>? headers,
+  }) =>
+      _withRefresh(
+        (h) => http.patch(url, headers: {...h, ...?headers}, body: body),
+      );
+
   Future<http.Response> delete(
     Uri url, {
     Map<String, String>? headers,

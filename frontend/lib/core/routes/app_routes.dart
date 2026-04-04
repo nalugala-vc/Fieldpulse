@@ -10,6 +10,7 @@ abstract final class AppRouteNames {
   static const signIn = 'signIn';
   static const managerHome = 'managerHome';
   static const managerJobDetail = 'managerJobDetail';
+  static const managerNotifications = 'managerNotifications';
   static const managerSchemaNew = 'managerSchemaNew';
   static const managerSchemaEdit = 'managerSchemaEdit';
   static const technicianHome = 'technicianHome';

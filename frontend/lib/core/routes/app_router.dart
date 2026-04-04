@@ -4,6 +4,7 @@ import 'package:fieldpulse/features/home/views/technician_home_screen.dart';
 import 'package:fieldpulse/features/managers/jobs/models/checklist_schema_model.dart';
 import 'package:fieldpulse/features/managers/jobs/views/manager_job_detail_screen.dart';
 import 'package:fieldpulse/features/managers/navigation/manager_main_navigation.dart';
+import 'package:fieldpulse/features/managers/notifications/views/notifications_screen.dart';
 import 'package:fieldpulse/features/managers/schemas/views/schema_editor_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -49,6 +50,11 @@ class AppRouter {
                 final id = int.parse(state.pathParameters['jobId']!);
                 return ManagerJobDetailScreen(jobId: id);
               },
+            ),
+            GoRoute(
+              path: 'notifications',
+              name: AppRouteNames.managerNotifications,
+              builder: (context, state) => const NotificationsScreen(),
             ),
             GoRoute(
               path: 'schemas/new',

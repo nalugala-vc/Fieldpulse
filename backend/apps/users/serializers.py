@@ -4,6 +4,31 @@ from rest_framework import serializers
 User = get_user_model()
 
 
+class CurrentUserSerializer(serializers.ModelSerializer):
+    """Authenticated user's profile (same shape as login `user` payload)."""
+
+    roles = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ['id', 'email', 'first_name', 'last_name', 'roles']
+
+    def get_roles(self, obj):
+        return list(obj.groups.order_by('name').values_list('name', flat=True))
+
+
+class CurrentUserUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ['first_name', 'last_name', 'email']
+
+    def validate_email(self, value):
+        normalized = value.strip().lower()
+        if User.objects.filter(email__iexact=normalized).exclude(pk=self.instance.pk).exists():
+            raise serializers.ValidationError('This email is already in use.')
+        return normalized
+
+
 class TechnicianListSerializer(serializers.ModelSerializer):
     roles = serializers.SerializerMethodField()
 
@@ -15,11 +40,20 @@ class TechnicianListSerializer(serializers.ModelSerializer):
             'first_name',
             'last_name',
             'phone_number',
+            'is_active',
             'roles',
         ]
 
     def get_roles(self, obj):
         return list(obj.groups.order_by('name').values_list('name', flat=True))
+
+
+class TechnicianUpdateSerializer(serializers.ModelSerializer):
+    """Partial update of technician profile fields (manager only, via API view)."""
+
+    class Meta:
+        model = User
+        fields = ['first_name', 'last_name', 'phone_number']
 
 
 class TechnicianOverviewSerializer(TechnicianListSerializer):
