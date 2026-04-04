@@ -1,6 +1,7 @@
 from django.db import transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import status
 from rest_framework.generics import ListCreateAPIView, RetrieveUpdateAPIView
@@ -8,18 +9,25 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.checklists.models import ChecklistResponse, MediaUpload
 from apps.core.conflict import Conflict
 from apps.core.pagination import JobCursorPagination
-from apps.checklists.models import MediaUpload
 from apps.jobs.models import Job
 from apps.jobs.serializers import (
+    ChecklistResponseDetailSerializer,
+    ChecklistResponseUpsertSerializer,
+    ChecklistSchemaSerializer,
     JobAssignSerializer,
     JobCreateSerializer,
     JobDetailSerializer,
     JobListSerializer,
     JobUpdateSerializer,
 )
-from apps.users.permissions import IsManager
+from apps.users.permissions import (
+    IsAssignedTechnicianForJob,
+    IsManager,
+    IsManagerOrAssignedTechnician,
+)
 
 
 def _job_detail_queryset():
@@ -129,6 +137,105 @@ class JobDetailView(RetrieveUpdateAPIView):
         Job.objects.filter(pk=instance.pk).update(
             server_version=instance.server_version + 1
         )
+
+
+class JobChecklistSchemaView(APIView):
+    """GET /jobs/{id}/schema — schema attached to the job (manager or assigned technician)."""
+
+    permission_classes = [IsAuthenticated, IsManagerOrAssignedTechnician]
+
+    def get(self, request, pk):
+        job = get_object_or_404(
+            Job.objects.select_related('checklist_schema'),
+            pk=pk,
+        )
+        self.check_object_permissions(request, self, job)
+        if job.checklist_schema_id is None:
+            return Response(
+                {'detail': 'Job has no checklist schema.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(ChecklistSchemaSerializer(job.checklist_schema).data)
+
+
+class JobChecklistView(APIView):
+    """
+    GET /jobs/{id}/checklist — draft or submitted response (or null).
+    POST /jobs/{id}/checklist — technician saves draft or submits (technician only).
+    """
+
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [IsAuthenticated(), IsManagerOrAssignedTechnician()]
+        return [IsAuthenticated(), IsAssignedTechnicianForJob()]
+
+    def get(self, request, pk):
+        job = get_object_or_404(_job_detail_queryset(), pk=pk)
+        self.check_object_permissions(request, self, job)
+        try:
+            cr = job.checklist_response
+        except ChecklistResponse.DoesNotExist:
+            return Response(None)
+        return Response(ChecklistResponseDetailSerializer(cr).data)
+
+    def post(self, request, pk):
+        job = get_object_or_404(
+            Job.objects.select_related('checklist_schema'),
+            pk=pk,
+        )
+        self.check_object_permissions(request, self, job)
+        if job.checklist_schema_id is None:
+            return Response(
+                {'detail': 'Job has no checklist schema.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if job.status == Job.COMPLETED:
+            raise Conflict('Job is already completed.')
+
+        ser = ChecklistResponseUpsertSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        status_val = ser.validated_data['status']
+        field_values = ser.validated_data['field_values']
+
+        defaults = {
+            'technician': request.user,
+            'field_values': field_values,
+            'status': status_val,
+        }
+        if status_val == ChecklistResponse.SUBMITTED:
+            defaults['submitted_at'] = timezone.now()
+
+        cr, created = ChecklistResponse.objects.get_or_create(job=job, defaults=defaults)
+        if not created:
+            if cr.technician_id != request.user.id:
+                return Response(
+                    {'detail': 'Checklist was created by another technician.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if cr.status == ChecklistResponse.SUBMITTED:
+                if status_val == ChecklistResponse.SUBMITTED:
+                    return Response(ChecklistResponseDetailSerializer(cr).data)
+                raise Conflict('Checklist is already submitted.')
+            cr.field_values = field_values
+            cr.status = status_val
+            update_fields = ['field_values', 'status', 'updated_at']
+            if status_val == ChecklistResponse.SUBMITTED:
+                cr.submitted_at = timezone.now()
+                update_fields.append('submitted_at')
+            cr.save(update_fields=update_fields)
+
+        if status_val == ChecklistResponse.SUBMITTED:
+            Job.objects.filter(pk=job.pk).exclude(status=Job.COMPLETED).update(
+                status=Job.COMPLETED
+            )
+
+        cr = ChecklistResponse.objects.prefetch_related(
+            Prefetch(
+                'media_uploads',
+                queryset=MediaUpload.objects.order_by('field_key', 'id'),
+            ),
+        ).get(pk=cr.pk)
+        return Response(ChecklistResponseDetailSerializer(cr).data)
 
 
 class JobAssignView(APIView):

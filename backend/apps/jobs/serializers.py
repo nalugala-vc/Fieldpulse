@@ -47,6 +47,24 @@ class ChecklistResponseDetailSerializer(serializers.ModelSerializer):
         ]
 
 
+class ChecklistResponseUpsertSerializer(serializers.ModelSerializer):
+    """Technician POST /jobs/{id}/checklist — save draft or submit."""
+
+    class Meta:
+        model = ChecklistResponse
+        fields = ['field_values', 'status']
+
+    def validate_status(self, value):
+        if value not in (ChecklistResponse.DRAFT, ChecklistResponse.SUBMITTED):
+            raise serializers.ValidationError('status must be "draft" or "submitted".')
+        return value
+
+    def validate_field_values(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError('field_values must be a JSON object.')
+        return value
+
+
 class ChecklistSchemaSerializer(serializers.ModelSerializer):
     class Meta:
         model = ChecklistSchema

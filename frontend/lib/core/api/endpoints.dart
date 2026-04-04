@@ -11,4 +11,9 @@ class Endpoints {
 
   static String jobDetail(int id) => '/api/jobs/$id/';
   static String jobAssign(int id) => '/api/jobs/$id/assign/';
+  static String jobSchema(int jobId) => '/api/jobs/$jobId/schema/';
+  static String jobChecklist(int jobId) => '/api/jobs/$jobId/checklist/';
+
+  static const uploadsPhoto = '/api/uploads/photo/';
+  static const uploadsSignature = '/api/uploads/signature/';
 }

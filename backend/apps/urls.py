@@ -12,5 +12,9 @@ urlpatterns = [
         'checklists/',
         include(('apps.checklists.urls', 'checklists'), namespace='checklists'),
     ),
+    path(
+        'uploads/',
+        include(('apps.checklists.upload_urls', 'uploads'), namespace='uploads'),
+    ),
     path('notifications/', include('apps.notifications.urls')),
 ]
