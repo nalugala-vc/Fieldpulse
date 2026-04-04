@@ -1,11 +1,9 @@
 import 'package:fieldpulse/core/controller/base_controller.dart';
-import 'package:fieldpulse/core/routes/app_routes.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
+import 'package:fieldpulse/features/auth/auth_navigation.dart';
 import 'package:fieldpulse/features/auth/controllers/auth_validation.dart';
 import 'package:fieldpulse/features/auth/repository/auth_repository.dart';
-import 'package:fieldpulse/features/auth/models/auth_user.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 class SignInController extends BaseController {
   SignInController({required AuthRepository authRepository})
@@ -35,17 +33,6 @@ class SignInController extends BaseController {
   String? validatePassword(String? value) =>
       AuthValidation.passwordSignIn(value);
 
-  void _navigateForRole(BuildContext context, AuthUser user) {
-    final router = GoRouter.of(context);
-    if (user.isManager) {
-      router.go(AppRoutePaths.managerHome);
-    } else if (user.isTechnician) {
-      router.go(AppRoutePaths.technicianHome);
-    } else {
-      router.go(AppRoutePaths.technicianHome);
-    }
-  }
-
   Future<void> submit(BuildContext context) async {
     FocusScope.of(context).unfocus();
     if (!(formKey.currentState?.validate() ?? false)) return;
@@ -62,7 +49,7 @@ class SignInController extends BaseController {
         (failure) {
           AppToast.error(context, failure.message);
         },
-        (user) => _navigateForRole(context, user),
+        (user) => navigateAfterAuth(context, user),
       );
     } finally {
       setBusy(false);

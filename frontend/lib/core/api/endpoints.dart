@@ -2,6 +2,8 @@ class Endpoints {
   static const login = '/api/auth/login/';
   static const refresh = '/api/auth/token/refresh/';
   static const logout = '/api/auth/logout/';
+  static const passwordChange = '/api/auth/password/change/';
+  static const currentUser = '/api/users/me/';
   static const jobs = '/api/jobs/';
   static const technicians = '/api/users/technicians/';
   static const techniciansOverview = '/api/users/technicians/overview/';

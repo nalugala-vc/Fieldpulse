@@ -13,15 +13,18 @@ import 'package:connectivity_plus/connectivity_plus.dart' as _i895;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart' as _i558;
 import 'package:get_it/get_it.dart' as _i174;
 import 'package:injectable/injectable.dart' as _i526;
+import 'package:shared_preferences/shared_preferences.dart' as _i460;
 
 import '../../features/auth/repository/auth_repository.dart' as _i871;
+import '../../features/auth/repository/user_profile_repository.dart' as _i894;
 import '../../features/managers/jobs/data/jobs_repository.dart' as _i407;
 import '../../features/managers/jobs/data/manager_catalog_repository.dart'
     as _i774;
 import '../../features/managers/schemas/data/checklist_schemas_repository.dart'
-    as _i776;
+    as _i513;
 import '../api/api_headers_provider.dart' as _i175;
 import '../api/authorized_http.dart' as _i307;
+import '../biometrics/biometric_unlock_service.dart' as _i58;
 import '../database/app_database.dart' as _i982;
 import '../network/connectivity_service.dart' as _i491;
 import '../routes/app_router.dart' as _i629;
@@ -31,12 +34,16 @@ import 'register_module.dart' as _i291;
 
 extension GetItInjectableX on _i174.GetIt {
   // initializes the registration of main-scope dependencies inside of GetIt
-  _i174.GetIt init({
+  Future<_i174.GetIt> init({
     String? environment,
     _i526.EnvironmentFilter? environmentFilter,
-  }) {
+  }) async {
     final gh = _i526.GetItHelper(this, environment, environmentFilter);
     final registerModule = _$RegisterModule();
+    await gh.factoryAsync<_i460.SharedPreferences>(
+      () => registerModule.sharedPreferences,
+      preResolve: true,
+    );
     gh.singleton<_i558.FlutterSecureStorage>(
       () => registerModule.secureStorage,
     );
@@ -44,6 +51,9 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i895.Connectivity>(() => registerModule.connectivity);
     gh.lazySingleton<_i629.AppRouter>(() => _i629.AppRouter());
     gh.lazySingleton<_i973.SessionStore>(() => _i973.SessionStore());
+    gh.lazySingleton<_i58.BiometricUnlockService>(
+      () => _i58.BiometricUnlockService(gh<_i460.SharedPreferences>()),
+    );
     gh.lazySingleton<_i666.SecureStorageService>(
       () => _i666.SecureStorageService(gh<_i558.FlutterSecureStorage>()),
     );
@@ -66,14 +76,20 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i871.AuthRepository>(),
       ),
     );
+    gh.lazySingleton<_i894.UserProfileRepository>(
+      () => _i894.UserProfileRepository(
+        gh<_i307.AuthorizedHttp>(),
+        gh<_i666.SecureStorageService>(),
+      ),
+    );
+    gh.lazySingleton<_i513.ChecklistSchemasRepository>(
+      () => _i513.ChecklistSchemasRepository(gh<_i307.AuthorizedHttp>()),
+    );
     gh.lazySingleton<_i407.JobsRepository>(
       () => _i407.JobsRepository(gh<_i307.AuthorizedHttp>()),
     );
     gh.lazySingleton<_i774.ManagerCatalogRepository>(
       () => _i774.ManagerCatalogRepository(gh<_i307.AuthorizedHttp>()),
-    );
-    gh.lazySingleton<_i776.ChecklistSchemasRepository>(
-      () => _i776.ChecklistSchemasRepository(gh<_i307.AuthorizedHttp>()),
     );
     return this;
   }

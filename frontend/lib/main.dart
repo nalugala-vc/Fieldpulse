@@ -9,7 +9,7 @@ import 'package:toastification/toastification.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting();
-  configureDependencies();
+  await configureDependencies();
   runApp(const FieldpulseApp());
 }
 

@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   setUp(() async {
     await getIt.reset();
-    configureDependencies();
+    await configureDependencies();
   });
 
   testWidgets('app builds', (WidgetTester tester) async {

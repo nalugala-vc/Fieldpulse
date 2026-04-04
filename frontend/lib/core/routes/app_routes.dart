@@ -3,6 +3,7 @@ abstract final class AppRoutePaths {
   static const root = '/';
   static const signIn = '/auth/sign-in';
   static const managerHome = '/home/manager';
+  static const managerNotifications = '/home/manager/notifications';
   static const technicianHome = '/home/technician';
 }
 
