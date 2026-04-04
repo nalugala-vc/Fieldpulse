@@ -9,5 +9,6 @@ urlpatterns = [
     path('<int:pk>/schema/', views.JobChecklistSchemaView.as_view(), name='job-schema'),
     path('<int:pk>/checklist/', views.JobChecklistView.as_view(), name='job-checklist'),
     path('<int:pk>/assign/', views.JobAssignView.as_view(), name='job-assign'),
+    path('<int:pk>/cancel/', views.JobCancelView.as_view(), name='job-cancel'),
     path('<int:pk>/', views.JobDetailView.as_view(), name='job-detail'),
 ]

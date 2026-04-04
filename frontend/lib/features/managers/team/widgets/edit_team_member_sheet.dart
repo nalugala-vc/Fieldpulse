@@ -5,6 +5,9 @@ import 'package:fieldpulse/features/managers/jobs/data/manager_catalog_repositor
 import 'package:fieldpulse/features/managers/jobs/models/technician_model.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl_phone_field/intl_phone_field.dart';
+import 'package:intl_phone_field/phone_number.dart';
+import 'package:phone_numbers_parser/phone_numbers_parser.dart' as pnp;
 
 class EditTeamMemberSheet extends StatefulWidget {
   const EditTeamMemberSheet({
@@ -41,8 +44,11 @@ class _EditTeamMemberSheetState extends State<EditTeamMemberSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _first;
   late final TextEditingController _last;
-  late final TextEditingController _phone;
   bool _saving = false;
+
+  String _phoneCountryIso = 'US';
+  String _phoneNationalDigits = '';
+  String _phoneComplete = '';
 
   @override
   void initState() {
@@ -50,14 +56,31 @@ class _EditTeamMemberSheetState extends State<EditTeamMemberSheet> {
     final t = widget.technician;
     _first = TextEditingController(text: t.firstName);
     _last = TextEditingController(text: t.lastName);
-    _phone = TextEditingController(text: t.phoneNumber);
+    _initPhoneFromStored(t.phoneNumber);
+  }
+
+  void _initPhoneFromStored(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) {
+      _phoneNationalDigits = '';
+      _phoneComplete = '';
+      return;
+    }
+    try {
+      final p = pnp.PhoneNumber.parse(s);
+      _phoneCountryIso = p.isoCode.name;
+      _phoneNationalDigits = p.nsn;
+      _phoneComplete = p.international;
+    } catch (_) {
+      _phoneNationalDigits = s;
+      _phoneComplete = s;
+    }
   }
 
   @override
   void dispose() {
     _first.dispose();
     _last.dispose();
-    _phone.dispose();
     super.dispose();
   }
 
@@ -69,7 +92,7 @@ class _EditTeamMemberSheetState extends State<EditTeamMemberSheet> {
       widget.technician.id,
       firstName: _first.text,
       lastName: _last.text,
-      phoneNumber: _phone.text,
+      phoneNumber: _phoneComplete.trim(),
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -82,6 +105,7 @@ class _EditTeamMemberSheetState extends State<EditTeamMemberSheet> {
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final inputTheme = Theme.of(context).inputDecorationTheme;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: SingleChildScrollView(
@@ -140,14 +164,69 @@ class _EditTeamMemberSheetState extends State<EditTeamMemberSheet> {
                 style: GoogleFonts.plusJakartaSans(),
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                decoration: InputDecoration(
-                  labelText: 'Phone',
-                  labelStyle: GoogleFonts.plusJakartaSans(),
+              Theme(
+                data: Theme.of(context).copyWith(
+                  inputDecorationTheme:
+                      Theme.of(context).inputDecorationTheme.copyWith(
+                            labelStyle: GoogleFonts.plusJakartaSans(
+                              color: AppPallete.greyColor,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            floatingLabelStyle: GoogleFonts.plusJakartaSans(
+                              color: AppPallete.greyColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                 ),
-                style: GoogleFonts.plusJakartaSans(),
+                child: IntlPhoneField(
+                  key: ValueKey(widget.technician.id),
+                  initialCountryCode: _phoneCountryIso,
+                  initialValue: _phoneNationalDigits,
+                  decoration: InputDecoration(
+                    labelText: 'Phone',
+                    hintText: 'Phone number',
+                    filled: inputTheme.filled,
+                    fillColor: inputTheme.fillColor,
+                    contentPadding: inputTheme.contentPadding,
+                    labelStyle: inputTheme.labelStyle,
+                    floatingLabelStyle: inputTheme.floatingLabelStyle,
+                    border: inputTheme.border,
+                    enabledBorder: inputTheme.enabledBorder,
+                    focusedBorder: inputTheme.focusedBorder,
+                    errorBorder: inputTheme.errorBorder,
+                    focusedErrorBorder: inputTheme.focusedErrorBorder,
+                  ),
+                  dropdownTextStyle: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    color: AppPallete.cypress,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 15,
+                    color: AppPallete.black,
+                  ),
+                  flagsButtonPadding: const EdgeInsets.only(left: 8),
+                  showDropdownIcon: true,
+                  dropdownIcon: const Icon(
+                    Icons.arrow_drop_down,
+                    color: AppPallete.cypress,
+                  ),
+                  disableLengthCheck: true,
+                  invalidNumberMessage: 'Invalid phone number',
+                  validator: (PhoneNumber? p) {
+                    if (p == null) return null;
+                    final digits = p.number.replaceAll(RegExp(r'\D'), '');
+                    if (digits.isEmpty) return null;
+                    if (digits.length < 7) {
+                      return 'Enter a complete number or clear the field';
+                    }
+                    return null;
+                  },
+                  onChanged: (PhoneNumber phone) {
+                    _phoneComplete = phone.completeNumber;
+                  },
+                ),
               ),
               const SizedBox(height: 24),
               SizedBox(

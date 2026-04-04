@@ -139,6 +139,23 @@ class JobDetailView(RetrieveUpdateAPIView):
         )
 
 
+class JobCancelView(APIView):
+    """POST — set job to cancelled (manager only). Pending or in progress only."""
+
+    permission_classes = [IsAuthenticated, IsManager]
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            job = get_object_or_404(Job.objects.select_for_update(), pk=pk)
+            if job.status in (Job.COMPLETED, Job.CANCELLED):
+                raise Conflict('This job cannot be cancelled.')
+            job.status = Job.CANCELLED
+            job.server_version += 1
+            job.save(update_fields=['status', 'server_version', 'updated_at'])
+        job = _job_detail_queryset().get(pk=job.pk)
+        return Response(JobDetailSerializer(job).data)
+
+
 class JobChecklistSchemaView(APIView):
     """GET /jobs/{id}/schema — schema attached to the job (manager or assigned technician)."""
 
@@ -191,6 +208,8 @@ class JobChecklistView(APIView):
             )
         if job.status == Job.COMPLETED:
             raise Conflict('Job is already completed.')
+        if job.status == Job.CANCELLED:
+            raise Conflict('Job is cancelled.')
 
         ser = ChecklistResponseUpsertSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
@@ -225,9 +244,9 @@ class JobChecklistView(APIView):
             cr.save(update_fields=update_fields)
 
         if status_val == ChecklistResponse.SUBMITTED:
-            Job.objects.filter(pk=job.pk).exclude(status=Job.COMPLETED).update(
-                status=Job.COMPLETED
-            )
+            Job.objects.filter(pk=job.pk).exclude(
+                status__in=(Job.COMPLETED, Job.CANCELLED),
+            ).update(status=Job.COMPLETED)
 
         cr = ChecklistResponse.objects.prefetch_related(
             Prefetch(
@@ -247,8 +266,8 @@ class JobAssignView(APIView):
         with transaction.atomic():
             job = get_object_or_404(Job.objects.select_for_update(), pk=pk)
 
-            if job.status == Job.COMPLETED:
-                raise Conflict('Cannot reassign a completed job.')
+        if job.status in (Job.COMPLETED, Job.CANCELLED):
+            raise Conflict('Cannot reassign a completed or cancelled job.')
 
             ser = JobAssignSerializer(data=request.data)
             ser.is_valid(raise_exception=True)

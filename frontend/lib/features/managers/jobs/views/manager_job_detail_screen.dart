@@ -72,9 +72,62 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
     }
   }
 
+  Future<void> _confirmCancelFromDetail() async {
+    final d = _detail;
+    if (d == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Cancel this job?',
+          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          'The job will be marked cancelled. You can still view it in the list.',
+          style: GoogleFonts.plusJakartaSans(height: 1.35),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              'Back',
+              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppPallete.error,
+              foregroundColor: AppPallete.cloudwhite,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cancel job'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final r = await _jobs.cancelJob(d.summary.id);
+    if (!mounted) return;
+    r.fold(
+      (f) => AppToast.error(context, f.message),
+      (_) {
+        AppToast.success(context, 'Job cancelled');
+        _load();
+      },
+    );
+  }
+
   Future<void> _reassign() async {
     final d = _detail;
-    if (d == null || d.summary.status == 'completed') return;
+    if (d == null ||
+        d.summary.status == 'completed' ||
+        d.summary.status == 'cancelled') {
+      return;
+    }
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -135,10 +188,15 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
     final j = d.summary;
     final fmt = DateFormat.yMMMEd().add_jm();
     final canEdit = j.status == 'pending';
-    final canReassign = j.status != 'completed';
+    final canReassign =
+        j.status != 'completed' && j.status != 'cancelled';
+    final canCancelJob =
+        j.status == 'pending' || j.status == 'in_progress';
     final cr = d.checklistResponse;
-    final readOnlyChecklist =
-        cr != null && (j.status == 'completed' || cr.status == 'submitted');
+    final readOnlyChecklist = cr != null &&
+        (j.status == 'completed' ||
+            j.status == 'cancelled' ||
+            cr.status == 'submitted');
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -164,11 +222,13 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
         ],
         _sectionTitle('Status'),
         Text(
-          j.status.replaceAll('_', ' '),
+          _statusLabel(j.status),
           style: GoogleFonts.plusJakartaSans(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            color: AppPallete.cypress,
+            color: j.status == 'cancelled'
+                ? AppPallete.error
+                : AppPallete.cypress,
           ),
         ),
         spaceH20,
@@ -309,10 +369,29 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
             ),
           ],
         ),
+        if (canCancelJob) ...[
+          spaceH12,
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppPallete.error,
+                side: const BorderSide(color: AppPallete.error),
+              ),
+              onPressed: _confirmCancelFromDetail,
+              child: Text(
+                'Cancel job',
+                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ],
         if (!canEdit) ...[
           spaceH8,
           Text(
-            'Only pending jobs can be edited. Jobs in progress or completed cannot be changed here.',
+            j.status == 'cancelled'
+                ? 'Cancelled jobs cannot be edited.'
+                : 'Only pending jobs can be edited. Jobs in progress or completed cannot be changed here.',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 12,
               color: AppPallete.greyColor,
@@ -323,7 +402,9 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
         if (!canReassign) ...[
           spaceH8,
           Text(
-            'Completed jobs cannot be reassigned.',
+            j.status == 'cancelled'
+                ? 'Cancelled jobs cannot be reassigned.'
+                : 'Completed jobs cannot be reassigned.',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 12,
               color: AppPallete.greyColor,
@@ -410,5 +491,18 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
         ),
       ),
     );
+  }
+
+  static String _statusLabel(String status) {
+    switch (status) {
+      case 'in_progress':
+        return 'In progress';
+      case 'completed':
+        return 'Completed';
+      case 'cancelled':
+        return 'Cancelled';
+      default:
+        return 'Pending';
+    }
   }
 }

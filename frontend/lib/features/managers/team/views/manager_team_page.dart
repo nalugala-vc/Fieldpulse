@@ -414,31 +414,98 @@ class _ManagerTeamPageState extends State<ManagerTeamPage> {
                                                 color: AppPallete.greyColor,
                                               ),
                                             ),
+                                            spaceH4,
+                                            Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                    top: 2,
+                                                  ),
+                                                  child: HeroIcon(
+                                                    HeroIcons.phone,
+                                                    style: HeroIconStyle
+                                                        .outline,
+                                                    size: 15,
+                                                    color: AppPallete
+                                                        .greyColor,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Expanded(
+                                                  child: Text(
+                                                    t.phoneNumber
+                                                            .trim()
+                                                            .isNotEmpty
+                                                        ? t.phoneNumber.trim()
+                                                        : 'No phone on file',
+                                                    style: GoogleFonts
+                                                        .plusJakartaSans(
+                                                      fontSize: 13,
+                                                      color: t.phoneNumber
+                                                              .trim()
+                                                              .isNotEmpty
+                                                          ? AppPallete.black
+                                                          : AppPallete
+                                                              .greyColor,
+                                                      fontStyle: t.phoneNumber
+                                                              .trim()
+                                                              .isEmpty
+                                                          ? FontStyle.italic
+                                                          : FontStyle.normal,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ],
                                         ),
                                       ),
-                                      if (!t.isActive)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppPallete.error
-                                                .withValues(alpha: 0.12),
-                                            borderRadius:
-                                                BorderRadius.circular(20),
-                                          ),
-                                          child: Text(
-                                            'Suspended',
-                                            style: GoogleFonts
-                                                .plusJakartaSans(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: AppPallete.error,
+                                      Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
+                                        children: [
+                                          if (!t.isActive)
+                                            Container(
+                                              margin: const EdgeInsets.only(
+                                                bottom: 4,
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 4,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: AppPallete.error
+                                                    .withValues(alpha: 0.12),
+                                                borderRadius:
+                                                    BorderRadius.circular(20),
+                                              ),
+                                              child: Text(
+                                                'Suspended',
+                                                style: GoogleFonts
+                                                    .plusJakartaSans(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppPallete.error,
+                                                ),
+                                              ),
+                                            ),
+                                          IconButton(
+                                            tooltip: 'Edit name & phone',
+                                            onPressed: () => _editMember(t),
+                                            icon: HeroIcon(
+                                              HeroIcons.pencilSquare,
+                                              style: HeroIconStyle.outline,
+                                              size: 22,
+                                              color: AppPallete.cypress,
                                             ),
                                           ),
-                                        ),
+                                        ],
+                                      ),
                                     ],
                                   ),
                                   spaceH12,
@@ -460,6 +527,11 @@ class _ManagerTeamPageState extends State<ManagerTeamPage> {
                                         'Completed',
                                         row.completedJobCount,
                                         AppPallete.greyColor,
+                                      ),
+                                      _countChip(
+                                        'Cancelled',
+                                        row.cancelledJobCount,
+                                        AppPallete.error,
                                       ),
                                     ],
                                   ),

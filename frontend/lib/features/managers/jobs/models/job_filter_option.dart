@@ -3,6 +3,7 @@ enum JobFilterOption {
   pending,
   inProgress,
   completed,
+  cancelled,
   outdated,
 }
 
@@ -15,6 +16,8 @@ extension JobFilterOptionUi on JobFilterOption {
         return 'In progress';
       case JobFilterOption.completed:
         return 'Completed';
+      case JobFilterOption.cancelled:
+        return 'Cancelled';
       case JobFilterOption.outdated:
         return 'Outdated';
     }

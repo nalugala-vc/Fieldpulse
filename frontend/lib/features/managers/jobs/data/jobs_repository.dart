@@ -227,4 +227,24 @@ class JobsRepository {
       return Left(AppFailure(e.toString()));
     }
   }
+
+  Future<Either<AppFailure, Unit>> cancelJob(int id) async {
+    try {
+      final response = await _http.post(
+        _uri(Endpoints.jobCancel(id)),
+        body: '{}',
+        headers: {'Content-Type': 'application/json'},
+      );
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode != 200) {
+        if (decoded is Map<String, dynamic>) {
+          return Left(AppFailure(_err(decoded)));
+        }
+        return Left(AppFailure('Failed to cancel job'));
+      }
+      return const Right(unit);
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
 }

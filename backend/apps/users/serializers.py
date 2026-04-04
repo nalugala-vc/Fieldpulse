@@ -62,10 +62,12 @@ class TechnicianOverviewSerializer(TechnicianListSerializer):
     pending_job_count = serializers.IntegerField(read_only=True)
     in_progress_job_count = serializers.IntegerField(read_only=True)
     completed_job_count = serializers.IntegerField(read_only=True)
+    cancelled_job_count = serializers.IntegerField(read_only=True)
 
     class Meta(TechnicianListSerializer.Meta):
         fields = TechnicianListSerializer.Meta.fields + [
             'pending_job_count',
             'in_progress_job_count',
             'completed_job_count',
+            'cancelled_job_count',
         ]

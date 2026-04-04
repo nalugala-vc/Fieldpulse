@@ -80,6 +80,10 @@ class TechnicianOverviewView(ListAPIView):
                     'assigned_jobs',
                     filter=Q(assigned_jobs__status=Job.COMPLETED),
                 ),
+                cancelled_job_count=Count(
+                    'assigned_jobs',
+                    filter=Q(assigned_jobs__status=Job.CANCELLED),
+                ),
             )
             .order_by('first_name', 'last_name', 'email')
         )

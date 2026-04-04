@@ -6,10 +6,12 @@ class Job(models.Model):
     PENDING = 'pending'
     IN_PROGRESS = 'in_progress'
     COMPLETED = 'completed'
+    CANCELLED = 'cancelled'
     STATUS_CHOICES = [
         (PENDING, 'Pending'),
         (IN_PROGRESS, 'In Progress'),
         (COMPLETED, 'Completed'),
+        (CANCELLED, 'Cancelled'),
     ]
 
     customer_name = models.CharField(max_length=255)

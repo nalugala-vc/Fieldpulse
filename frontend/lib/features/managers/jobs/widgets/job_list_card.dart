@@ -6,7 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 bool jobSummaryIsOverdue(JobSummary job) {
-  if (job.status == 'completed') return false;
+  if (job.status == 'completed' || job.status == 'cancelled') return false;
   return job.scheduledEnd.isBefore(DateTime.now());
 }
 
@@ -26,6 +26,8 @@ class JobListCard extends StatelessWidget {
         return 'In progress';
       case 'completed':
         return 'Completed';
+      case 'cancelled':
+        return 'Cancelled';
       default:
         return 'Pending';
     }
@@ -37,6 +39,8 @@ class JobListCard extends StatelessWidget {
         return AppPallete.cypress;
       case 'completed':
         return AppPallete.greyColor;
+      case 'cancelled':
+        return AppPallete.error;
       default:
         return AppPallete.softjade;
     }

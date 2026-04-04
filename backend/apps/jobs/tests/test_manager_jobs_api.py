@@ -150,6 +150,50 @@ class ManagerJobsAPITests(APITestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
 
+    def test_cancel_pending_job(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        url = reverse('jobs:job-cancel', kwargs={'pk': job_id})
+        res = self.client.post(url, {}, format='json', **self.auth_headers)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['status'], Job.CANCELLED)
+
+    def test_cancel_completed_returns_409(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        Job.objects.filter(pk=job_id).update(status=Job.COMPLETED)
+        url = reverse('jobs:job-cancel', kwargs={'pk': job_id})
+        res = self.client.post(url, {}, format='json', **self.auth_headers)
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
+
+    def test_assign_cancelled_returns_409(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        Job.objects.filter(pk=job_id).update(status=Job.CANCELLED)
+        url = reverse('jobs:job-assign', kwargs={'pk': job_id})
+        res = self.client.post(
+            url,
+            {'assigned_technician_id': self.tech_b.pk},
+            format='json',
+            **self.auth_headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
+
     def test_detail_includes_checklist_response_when_present(self):
         res = self.client.post(
             self.job_list_url,

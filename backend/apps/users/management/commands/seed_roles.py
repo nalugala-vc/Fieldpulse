@@ -72,7 +72,7 @@ class Command(BaseCommand):
 
     def _ensure_technician_demo(self):
         tech_group = Group.objects.get(name=TECHNICIAN_GROUP)
-        demo_email = 'vanessachebwa@gmail.com'
+        demo_email = 'vanessachebukwa@gmail.com'
         demo_user, created = User.objects.get_or_create(
             email=demo_email,
             defaults={

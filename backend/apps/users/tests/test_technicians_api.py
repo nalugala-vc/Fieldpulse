@@ -83,6 +83,7 @@ class TechniciansListAPITests(APITestCase):
         self.assertEqual(row['pending_job_count'], 1)
         self.assertEqual(row['completed_job_count'], 1)
         self.assertEqual(row['in_progress_job_count'], 0)
+        self.assertEqual(row['cancelled_job_count'], 0)
         self.assertTrue(row['is_active'])
 
     def test_manager_suspend_and_activate_technician(self):

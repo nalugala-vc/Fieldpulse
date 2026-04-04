@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:fieldpulse/core/controller/base_controller.dart';
+import 'package:fieldpulse/core/utils/failure/app_failure.dart';
 import 'package:fieldpulse/features/managers/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_filter_option.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_list_group_header.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_list_scope.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
 import 'package:flutter/material.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:intl/intl.dart';
 
 class ManagerJobsController extends BaseController {
@@ -61,11 +63,12 @@ class ManagerJobsController extends BaseController {
   /// Headers and jobs for the list UI.
   List<Object> get groupedJobEntries {
     if (jobListScope == JobListScope.day) {
-      const order = ['pending', 'in_progress', 'completed'];
+      const order = ['pending', 'in_progress', 'completed', 'cancelled'];
       const labels = <String, String>{
         'pending': 'Pending',
         'in_progress': 'In progress',
         'completed': 'Completed',
+        'cancelled': 'Cancelled',
       };
       final grouped = {for (final s in order) s: <JobSummary>[]};
       for (final j in visibleJobs) {
@@ -333,7 +336,7 @@ class ManagerJobsController extends BaseController {
   }
 
   static bool _jobIsOutdated(JobSummary j) {
-    if (j.status == 'completed') return false;
+    if (j.status == 'completed' || j.status == 'cancelled') return false;
     return j.scheduledEnd.toLocal().isBefore(DateTime.now());
   }
 
@@ -353,9 +356,21 @@ class ManagerJobsController extends BaseController {
         case JobFilterOption.outdated:
           if (_jobIsOutdated(j)) return true;
           break;
+        case JobFilterOption.cancelled:
+          if (j.status == 'cancelled') return true;
+          break;
       }
     }
     return false;
+  }
+
+  /// Cancels a pending or in-progress job, then reloads the list and calendar dots.
+  Future<Either<AppFailure, Unit>> cancelJob(int jobId) async {
+    final res = await _jobsRepository.cancelJob(jobId);
+    if (res.isLeft()) return res;
+    await reloadJobList();
+    unawaited(refreshJobMarkersForMonth(selectedDay));
+    return res;
   }
 
   void _recomputeVisibleJobs() {

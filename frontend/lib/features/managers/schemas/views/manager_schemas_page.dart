@@ -7,6 +7,7 @@ import 'package:fieldpulse/features/managers/jobs/widgets/job_search_bar.dart';
 import 'package:fieldpulse/features/managers/schemas/controllers/manager_schemas_controller.dart';
 import 'package:fieldpulse/features/managers/schemas/data/checklist_schemas_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:get/get.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -24,6 +25,7 @@ class ManagerSchemasPage extends StatefulWidget {
 }
 
 class _ManagerSchemasPageState extends State<ManagerSchemasPage> {
+  static const String _schemaSlidableGroup = 'manager_schemas_list';
   Future<void> _openCreate() async {
     await context.pushNamed(AppRouteNames.managerSchemaNew);
     if (mounted && Get.isRegistered<ManagerSchemasController>()) {
@@ -216,92 +218,126 @@ class _ManagerSchemasPageState extends State<ManagerSchemasPage> {
                                             ),
                                           ],
                                         )
-                                      : ListView.separated(
-                                          padding: const EdgeInsets.fromLTRB(
-                                            16,
-                                            8,
-                                            16,
-                                            100,
-                                          ),
-                                          itemCount:
-                                              controller.visibleSchemas.length,
-                                          separatorBuilder: (_, __) =>
-                                              spaceH10,
-                                          itemBuilder: (context, i) {
-                                            final s =
-                                                controller.visibleSchemas[i];
-                                  return Card(
-                                    elevation: 0,
-                                    color: AppPallete.cloudwhite,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                      side: const BorderSide(
-                                        color: AppPallete.fieldpulseGrey,
-                                      ),
-                                    ),
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(14),
-                                      onTap: () => _openEdit(s),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(16),
-                                        child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    s.jobType,
-                                                    style: GoogleFonts
-                                                        .plusJakartaSans(
-                                                      fontWeight: FontWeight.w700,
-                                                      fontSize: 16,
-                                                      color: AppPallete.cypress,
+                                      : SlidableAutoCloseBehavior(
+                                          child: ListView.separated(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              16,
+                                              8,
+                                              16,
+                                              100,
+                                            ),
+                                            itemCount: controller
+                                                .visibleSchemas.length,
+                                            separatorBuilder: (_, __) =>
+                                                spaceH10,
+                                            itemBuilder: (context, i) {
+                                              final s =
+                                                  controller.visibleSchemas[i];
+                                              final card = Card(
+                                                elevation: 0,
+                                                color: AppPallete.cloudwhite,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(14),
+                                                  side: const BorderSide(
+                                                    color: AppPallete
+                                                        .fieldpulseGrey,
+                                                  ),
+                                                ),
+                                                child: InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(14),
+                                                  onTap: () => _openEdit(s),
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.all(16),
+                                                    child: Row(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Expanded(
+                                                          child: Column(
+                                                            crossAxisAlignment:
+                                                                CrossAxisAlignment
+                                                                    .start,
+                                                            children: [
+                                                              Text(
+                                                                s.jobType,
+                                                                style: GoogleFonts
+                                                                    .plusJakartaSans(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                  fontSize: 16,
+                                                                  color: AppPallete
+                                                                      .cypress,
+                                                                ),
+                                                              ),
+                                                              spaceH4,
+                                                              Text(
+                                                                'Version ${s.version} · ${s.fields.length} field(s)',
+                                                                style: GoogleFonts
+                                                                    .plusJakartaSans(
+                                                                  fontSize: 13,
+                                                                  color: AppPallete
+                                                                      .greyColor,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        IconButton(
+                                                          tooltip: 'Edit schema',
+                                                          icon: const Icon(
+                                                            Icons
+                                                                .edit_note_outlined,
+                                                            color: AppPallete
+                                                                .cypress,
+                                                          ),
+                                                          onPressed: () =>
+                                                              _openEdit(s),
+                                                        ),
+                                                      ],
                                                     ),
                                                   ),
-                                                  spaceH4,
-                                                  Text(
-                                                    'Version ${s.version} · ${s.fields.length} field(s)',
-                                                    style: GoogleFonts
-                                                        .plusJakartaSans(
-                                                      fontSize: 13,
-                                                      color: AppPallete.greyColor,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'New version',
-                                              icon: const Icon(
-                                                Icons.edit_note_outlined,
-                                                color: AppPallete.cypress,
-                                              ),
-                                              onPressed: () => _openEdit(s),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'Delete schema',
-                                              icon: const Icon(
-                                                Icons.delete_outline,
-                                                color: AppPallete.error,
-                                              ),
-                                              onPressed: controller.isLoading.value
-                                                  ? null
-                                                  : () => _confirmDelete(
+                                                ),
+                                              );
+                                              return Slidable(
+                                                key: ValueKey(
+                                                  'schema_slidable_${s.id}',
+                                                ),
+                                                groupTag: _schemaSlidableGroup,
+                                                endActionPane: ActionPane(
+                                                  motion: const DrawerMotion(),
+                                                  extentRatio: 0.28,
+                                                  children: [
+                                                    SlidableAction(
+                                                      onPressed: (_) =>
+                                                          _confirmDelete(
                                                         context,
                                                         controller,
                                                         s,
                                                       ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                          },
+                                                      backgroundColor:
+                                                          AppPallete.error,
+                                                      foregroundColor: AppPallete
+                                                          .cloudwhite,
+                                                      icon: Icons.delete_outline,
+                                                      label: 'Delete',
+                                                      borderRadius:
+                                                          const BorderRadius
+                                                              .horizontal(
+                                                        right:
+                                                            Radius.circular(14),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                child: card,
+                                              );
+                                            },
+                                          ),
                                         ),
                             ),
                           ),
