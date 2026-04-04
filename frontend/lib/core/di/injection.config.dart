@@ -21,6 +21,7 @@ import '../../features/managers/jobs/data/manager_catalog_repository.dart'
     as _i774;
 import '../../features/managers/schemas/data/checklist_schemas_repository.dart'
     as _i513;
+import '../../features/technicians/jobs/data/sync_queue_worker.dart' as _i582;
 import '../api/api_headers_provider.dart' as _i175;
 import '../api/authorized_http.dart' as _i307;
 import '../biometrics/biometric_unlock_service.dart' as _i58;
@@ -90,6 +91,12 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i774.ManagerCatalogRepository>(
       () => _i774.ManagerCatalogRepository(gh<_i307.AuthorizedHttp>()),
+    );
+    gh.lazySingleton<_i582.SyncQueueWorker>(
+      () => _i582.SyncQueueWorker(
+        gh<_i982.AppDatabase>(),
+        gh<_i1023.JobsRepository>(),
+      ),
     );
     return this;
   }
