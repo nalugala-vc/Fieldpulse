@@ -13,6 +13,8 @@ from apps.checklists.models import ChecklistResponse, MediaUpload
 from apps.core.conflict import Conflict
 from apps.core.pagination import JobCursorPagination
 from apps.jobs.models import Job
+from apps.core.geocoding import geocode_job_address_nominatim
+from apps.core.geo import haversine_distance_meters, normalize_wgs84_pair
 from apps.jobs.serializers import (
     ChecklistResponseDetailSerializer,
     ChecklistResponseUpsertSerializer,
@@ -21,6 +23,7 @@ from apps.jobs.serializers import (
     JobCreateSerializer,
     JobDetailSerializer,
     JobListSerializer,
+    JobStartSerializer,
     JobUpdateSerializer,
 )
 from apps.users.permissions import (
@@ -29,6 +32,53 @@ from apps.users.permissions import (
     IsManager,
     IsManagerOrAssignedTechnician,
 )
+
+
+_START_SITE_DIVERGENCE_M = 400
+# App-reported map pin must be within this distance of at least one server ref
+# (stored or geocoded) to limit spoofing; generous so bad DB pins still work.
+_START_SITE_BINDING_MAX_M = 2500
+
+
+def _job_start_reference_points_for_binding(job):
+    """Distinct (lat, lon) candidates from the job record (stored + geocode)."""
+    out = []
+    seen = set()
+    if job.latitude is not None and job.longitude is not None:
+        stored = normalize_wgs84_pair(float(job.latitude), float(job.longitude))
+        if stored:
+            key = (round(stored[0], 6), round(stored[1], 6))
+            if key not in seen:
+                seen.add(key)
+                out.append(stored)
+    geo = geocode_job_address_nominatim(job.address or '')
+    if geo:
+        key = (round(geo[0], 6), round(geo[1], 6))
+        if key not in seen:
+            seen.add(key)
+            out.append(geo)
+    return out
+
+
+def _reference_wgs84_for_job_start(job):
+    """
+    Same idea as the technician map: geocoded address is preferred when it
+    disagrees with stored DB coordinates (often stale or lat/lon swapped).
+    """
+    stored = None
+    if job.latitude is not None and job.longitude is not None:
+        stored = normalize_wgs84_pair(float(job.latitude), float(job.longitude))
+    geo = geocode_job_address_nominatim(job.address or '')
+    if stored and geo:
+        d = haversine_distance_meters(stored[0], stored[1], geo[0], geo[1])
+        if d <= _START_SITE_DIVERGENCE_M:
+            return stored
+        return geo
+    if stored:
+        return stored
+    if geo:
+        return geo
+    return None
 
 
 def _job_detail_queryset():
@@ -159,11 +209,17 @@ class JobStartView(APIView):
     """
     POST — assigned technician marks the job in progress (pending → in_progress).
 
-    Idempotent: if already in progress, returns current detail. Managers see status
-    on job list/detail without polling checklist.
+    While **pending**, body must include ``latitude`` / ``longitude`` (device GPS).
+    Optional ``site_latitude`` / ``site_longitude`` are the map pin from the app;
+    when sent, distance is measured to that pin (must be within 100 m of GPS),
+    and the pin must be within 2.5 km of at least one server reference (stored
+    or geocoded address). If omitted, the server uses its single best reference
+    as before. If already in progress, returns current detail without a body.
     """
 
     permission_classes = [IsAuthenticated, IsAssignedTechnicianForJob]
+
+    _START_MAX_DISTANCE_M = 100
 
     def post(self, request, pk):
         with transaction.atomic():
@@ -174,6 +230,71 @@ class JobStartView(APIView):
             if job.status == Job.CANCELLED:
                 raise Conflict('Job is cancelled.')
             if job.status == Job.PENDING:
+                ser = JobStartSerializer(data=request.data)
+                ser.is_valid(raise_exception=True)
+                tech_lat = ser.validated_data['latitude']
+                tech_lon = ser.validated_data['longitude']
+                pin_lat = ser.validated_data.get('site_latitude')
+                pin_lon = ser.validated_data.get('site_longitude')
+
+                bind_refs = _job_start_reference_points_for_binding(job)
+                if pin_lat is not None and pin_lon is not None:
+                    d_tech_pin = haversine_distance_meters(
+                        tech_lat, tech_lon, pin_lat, pin_lon
+                    )
+                    if d_tech_pin > self._START_MAX_DISTANCE_M:
+                        return Response(
+                            {
+                                'detail': (
+                                    'You must be within 100 m of the job site to start '
+                                    f'(you appear to be about {int(round(d_tech_pin))} m away).'
+                                ),
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    if bind_refs:
+                        bind = min(
+                            haversine_distance_meters(
+                                pin_lat, pin_lon, r[0], r[1],
+                            )
+                            for r in bind_refs
+                        )
+                        if bind > _START_SITE_BINDING_MAX_M:
+                            return Response(
+                                {
+                                    'detail': (
+                                        'The reported job pin is too far from this job '
+                                        'on file. Refresh the job or contact your manager.'
+                                    ),
+                                },
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
+                else:
+                    ref = _reference_wgs84_for_job_start(job)
+                    if ref is None:
+                        return Response(
+                            {
+                                'detail': (
+                                    'This job has no usable site location. Ask your manager '
+                                    'to set an address or map coordinates on the job.'
+                                ),
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    site_lat, site_lon = ref
+                    d_m = haversine_distance_meters(
+                        tech_lat, tech_lon, site_lat, site_lon
+                    )
+                    if d_m > self._START_MAX_DISTANCE_M:
+                        return Response(
+                            {
+                                'detail': (
+                                    'You must be within 100 m of the job site to start '
+                                    f'(you appear to be about {int(round(d_m))} m away).'
+                                ),
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
                 job.status = Job.IN_PROGRESS
                 job.server_version += 1
                 job.save(update_fields=['status', 'server_version', 'updated_at'])

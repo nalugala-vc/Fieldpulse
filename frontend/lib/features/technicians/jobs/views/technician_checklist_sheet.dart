@@ -4,6 +4,7 @@ import 'package:fieldpulse/core/jobs/models/job_models.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/theme/app_theme.dart';
+import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -184,14 +185,15 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
   Future<void> _uploadSignature(String fieldKey) async {
     final ctrl = _signatureCtrls[fieldKey];
     if (ctrl == null || ctrl.isEmpty) {
-      _toast('Draw a signature first.');
+      AppToast.warning(context, 'Draw a signature first.');
       return;
     }
     setState(() => _busy = true);
     final bytes = await ctrl.toPngBytes();
     if (bytes == null || bytes.isEmpty) {
+      if (!mounted) return;
       setState(() => _busy = false);
-      _toast('Could not export signature.');
+      AppToast.error(context, 'Could not export signature.');
       return;
     }
     final res = await _jobs.uploadChecklistSignature(
@@ -202,8 +204,12 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
     if (!mounted) return;
     setState(() => _busy = false);
     res.fold(
-      (f) => _toast(f.message),
+      (f) {
+        if (!mounted) return;
+        AppToast.error(context, f.message);
+      },
       (data) {
+        if (!mounted) return;
         ctrl.clear();
         final id = data['id'];
         final url = data['url']?.toString() ?? '';
@@ -218,7 +224,7 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
                 ),
               );
         });
-        _toast('Signature saved.');
+        AppToast.success(context, 'Signature saved');
       },
     );
   }
@@ -228,7 +234,11 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
     final maxP = _maxPhotosFor(field);
     final current = _mediaByField[key]?.length ?? 0;
     if (current >= maxP) {
-      _toast('Maximum $maxP photo(s) for this field.');
+      AppToast.warning(
+        context,
+        'Photo limit reached',
+        description: 'Maximum $maxP photo(s) for this field.',
+      );
       return;
     }
 
@@ -269,8 +279,12 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
     if (!mounted) return;
     setState(() => _busy = false);
     res.fold(
-      (f) => _toast(f.message),
+      (f) {
+        if (!mounted) return;
+        AppToast.error(context, f.message);
+      },
       (data) {
+        if (!mounted) return;
         final id = data['id'];
         final url = data['url']?.toString() ?? '';
         setState(() {
@@ -288,12 +302,6 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
     );
   }
 
-  void _toast(String m) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(m, style: GoogleFonts.plusJakartaSans())),
-    );
-  }
-
   Future<void> _saveDraft() async {
     setState(() => _busy = true);
     final res = await _jobs.postJobChecklist(
@@ -304,9 +312,13 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
     if (!mounted) return;
     setState(() => _busy = false);
     res.fold(
-      (f) => _toast(f.message),
+      (f) {
+        if (!mounted) return;
+        AppToast.error(context, f.message);
+      },
       (_) {
-        _toast('Draft saved.');
+        if (!mounted) return;
+        AppToast.success(context, 'Draft saved');
         Navigator.of(context).pop(false);
       },
     );
@@ -315,7 +327,11 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
   Future<void> _submit() async {
     final err = _validationError();
     if (err != null) {
-      _toast(err);
+      AppToast.warning(
+        context,
+        'Checklist incomplete',
+        description: err,
+      );
       return;
     }
 
@@ -339,7 +355,7 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
       if (!mounted) return;
       final stop = up.fold(
         (f) {
-          _toast(f.message);
+          if (mounted) AppToast.error(context, f.message);
           return true;
         },
         (data) {
@@ -370,9 +386,17 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
     if (!mounted) return;
     setState(() => _busy = false);
     res.fold(
-      (f) => _toast(f.message),
+      (f) {
+        if (!mounted) return;
+        AppToast.error(context, f.message);
+      },
       (_) {
-        _toast('Job marked complete.');
+        if (!mounted) return;
+        AppToast.success(
+          context,
+          'Job complete',
+          description: 'The job is marked complete.',
+        );
         Navigator.of(context).pop(true);
       },
     );

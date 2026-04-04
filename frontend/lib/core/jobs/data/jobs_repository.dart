@@ -221,27 +221,45 @@ class JobsRepository {
   }
 
   /// POST `/jobs/{id}/start/` — assigned technician: pending → in_progress (idempotent).
-  Future<Either<AppFailure, JobDetail>> startJob(int id) async {
+  ///
+  /// [latitude] / [longitude] are the technician's current GPS fix.
+  /// When [siteLatitude] / [siteLongitude] are set (the map pin), the API
+  /// checks distance to that pin and ties it to the job record on the server.
+  Future<Either<AppFailure, JobDetail>> startJob(
+    int id, {
+    required double latitude,
+    required double longitude,
+    double? siteLatitude,
+    double? siteLongitude,
+  }) async {
     try {
+      final payload = <String, dynamic>{
+        'latitude': latitude,
+        'longitude': longitude,
+        if (siteLatitude != null && siteLongitude != null) ...{
+          'site_latitude': siteLatitude,
+          'site_longitude': siteLongitude,
+        },
+      };
       final response = await _http.post(
         _uri(Endpoints.jobStart(id)),
-        body: '{}',
+        body: jsonEncode(payload),
         headers: {'Content-Type': 'application/json'},
       );
-      final body = jsonDecode(response.body);
+      final decoded = jsonDecode(response.body);
       if (response.statusCode != 200) {
         return Left(
           AppFailure(
-            body is Map<String, dynamic>
-                ? _err(body)
+            decoded is Map<String, dynamic>
+                ? _err(decoded)
                 : 'Failed to start job',
           ),
         );
       }
-      if (body is! Map<String, dynamic>) {
+      if (decoded is! Map<String, dynamic>) {
         return Left(AppFailure('Invalid response'));
       }
-      return Right(JobDetail.fromJson(body));
+      return Right(JobDetail.fromJson(decoded));
     } catch (e) {
       return Left(AppFailure(e.toString()));
     }

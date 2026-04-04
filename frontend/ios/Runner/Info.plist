@@ -53,6 +53,10 @@
 	<string>Attach photos to job checklists.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos for job checklists.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tel</string>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

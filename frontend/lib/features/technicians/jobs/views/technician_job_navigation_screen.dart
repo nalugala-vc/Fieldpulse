@@ -5,6 +5,7 @@ import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/core/jobs/models/job_models.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/theme/app_theme.dart';
+import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/technicians/jobs/data/osrm_directions_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -275,40 +276,107 @@ class _TechnicianJobNavigationScreenState
   }
 
   Future<void> _dialCustomer(String raw) async {
-    final digits = raw.replaceAll(RegExp(r'[^\d+]'), '');
-    if (digits.isEmpty) return;
-    final uri = Uri(scheme: 'tel', path: digits);
+    final digits = raw.replaceAll(RegExp(r'[^\d+]'), '').trim();
+    if (digits.isEmpty) {
+      if (!mounted) return;
+      AppToast.warning(
+        context,
+        'Invalid number',
+        description: 'This phone number could not be used to place a call.',
+      );
+      return;
+    }
+    // tel: URIs are most reliable as a single parsed string (esp. leading +).
+    final uri = Uri.parse('tel:$digits');
     try {
-      await launchUrl(uri);
-    } catch (_) {}
+      final ok = await canLaunchUrl(uri);
+      if (!mounted) return;
+      if (!ok) {
+        AppToast.error(
+          context,
+          'This device does not allow opening the dialer from the app.',
+          title: 'Cannot open Phone',
+        );
+        return;
+      }
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      if (!mounted) return;
+      AppToast.error(
+        context,
+        e.toString(),
+        title: 'Could not start call',
+      );
+    }
   }
 
   Future<void> _startJob() async {
     if (_startingJob) return;
+    final summary = _detail?.summary;
+    if (summary == null) return;
+    final hasStoredPin =
+        summary.latitude != null && summary.longitude != null;
+    final hasResolvedDest = _destination != null;
+    if (!hasStoredPin && !hasResolvedDest) {
+      AppToast.warning(
+        context,
+        'Missing job site',
+        description:
+            'This job has no address we could locate and no map coordinates. '
+            'Ask your manager to set the job address or pin before you can '
+            'start on site.',
+      );
+      return;
+    }
+    final pos = await _tryUserLocation();
+    if (!mounted) return;
+    if (pos == null) {
+      AppToast.warning(
+        context,
+        'Location needed',
+        description:
+            'Location is required to start the job. Enable location services '
+            'and stand within 100 m of the job site.',
+      );
+      return;
+    }
+    final dest = _destination;
+    if (dest != null) {
+      final userLl = LatLng(pos.latitude, pos.longitude);
+      final dMeters = _haversineMeters(userLl, dest);
+      if (dMeters > 100) {
+        AppToast.warning(
+          context,
+          'Too far from job pin',
+          description:
+              'Your location is about ${dMeters.round()} m from the pin on the map. '
+              'Move within 100 m of the job site and try again.',
+        );
+        return;
+      }
+    }
     setState(() => _startingJob = true);
-    final res = await _jobs.startJob(widget.jobId);
+    final res = await _jobs.startJob(
+      widget.jobId,
+      latitude: pos.latitude,
+      longitude: pos.longitude,
+      siteLatitude: dest?.latitude,
+      siteLongitude: dest?.longitude,
+    );
     if (!mounted) return;
     setState(() => _startingJob = false);
     res.fold(
       (f) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              f.message,
-              style: GoogleFonts.plusJakartaSans(),
-            ),
-          ),
-        );
+        if (!mounted) return;
+        AppToast.error(context, f.message);
       },
       (d) {
+        if (!mounted) return;
         setState(() => _detail = d);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Job started. Your manager sees this as In progress.',
-              style: GoogleFonts.plusJakartaSans(),
-            ),
-          ),
+        AppToast.success(
+          context,
+          'Job started',
+          description: 'Your manager sees this as In progress.',
         );
       },
     );
@@ -899,30 +967,49 @@ class _TechnicianJobNavigationScreenState
                                       j.status == 'in_progress') ...[
                                     const SizedBox(height: 20),
                                     if (j.status == 'pending')
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: ElevatedButton(
-                                          style: AppTheme.primaryCtaElevated,
-                                          onPressed:
-                                              _startingJob ? null : _startJob,
-                                          child: _startingJob
-                                              ? const SizedBox(
-                                                  height: 22,
-                                                  width: 22,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                    strokeWidth: 2,
-                                                    color: Colors.white,
-                                                  ),
-                                                )
-                                              : Text(
-                                                  'Start job',
-                                                  style: GoogleFonts
-                                                      .plusJakartaSans(
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                                ),
-                                        ),
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: ElevatedButton(
+                                              style: AppTheme.primaryCtaElevated,
+                                              onPressed: _startingJob
+                                                  ? null
+                                                  : _startJob,
+                                              child: _startingJob
+                                                  ? const SizedBox(
+                                                      height: 22,
+                                                      width: 22,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                        color: Colors.white,
+                                                      ),
+                                                    )
+                                                  : Text(
+                                                      'Start job',
+                                                      style: GoogleFonts
+                                                          .plusJakartaSans(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            'Location must be on and you must '
+                                            'be within 100 m of the job site '
+                                            'pin.',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 12,
+                                              height: 1.35,
+                                              color: AppPallete.greyColor,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     if (j.status == 'in_progress')
                                       Container(
@@ -1007,6 +1094,9 @@ class _TechnicianJobNavigationScreenState
       ),
     );
   }
+
+  static double _haversineMeters(LatLng a, LatLng b) =>
+      _haversineKm(a, b) * 1000.0;
 
   /// Haversine distance in kilometres — fast enough for a once-per-load check.
   static double _haversineKm(LatLng a, LatLng b) {

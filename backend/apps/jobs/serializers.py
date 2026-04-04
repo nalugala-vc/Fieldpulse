@@ -228,6 +228,24 @@ class JobDetailSerializer(serializers.ModelSerializer):
         return ChecklistResponseDetailSerializer(cr).data
 
 
+class JobStartSerializer(serializers.Serializer):
+    """Technician POST /jobs/{id}/start/ — current device coordinates (pending only)."""
+
+    latitude = serializers.FloatField()
+    longitude = serializers.FloatField()
+    site_latitude = serializers.FloatField(required=False, allow_null=True)
+    site_longitude = serializers.FloatField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        la = attrs.get('site_latitude')
+        lo = attrs.get('site_longitude')
+        if (la is None) != (lo is None):
+            raise serializers.ValidationError(
+                'site_latitude and site_longitude must both be sent together.',
+            )
+        return attrs
+
+
 class JobAssignSerializer(serializers.Serializer):
     assigned_technician_id = serializers.PrimaryKeyRelatedField(
         queryset=_technician_queryset(),
