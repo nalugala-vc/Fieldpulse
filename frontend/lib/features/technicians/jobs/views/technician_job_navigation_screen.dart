@@ -42,6 +42,7 @@ class _TechnicianJobNavigationScreenState
   String? _routeNote;
 
   bool _loading = true;
+  bool _startingJob = false;
 
   @override
   void initState() {
@@ -282,6 +283,158 @@ class _TechnicianJobNavigationScreenState
     } catch (_) {}
   }
 
+  Future<void> _startJob() async {
+    if (_startingJob) return;
+    setState(() => _startingJob = true);
+    final res = await _jobs.startJob(widget.jobId);
+    if (!mounted) return;
+    setState(() => _startingJob = false);
+    res.fold(
+      (f) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              f.message,
+              style: GoogleFonts.plusJakartaSans(),
+            ),
+          ),
+        );
+      },
+      (d) {
+        setState(() => _detail = d);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Job started. Your manager sees this as In progress.',
+              style: GoogleFonts.plusJakartaSans(),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showStepsPopup(BuildContext context) {
+    final steps = _route?.steps ?? const <TurnByTurnStep>[];
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppPallete.scaffoldBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final h = MediaQuery.sizeOf(ctx).height * 0.78;
+        return SizedBox(
+          height: h,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 4, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 12),
+                        child: Text(
+                          'Step-by-step',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: AppPallete.cypress,
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Close',
+                      icon: const Icon(Icons.close_rounded),
+                      color: AppPallete.cypress,
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(
+                height: 1,
+                color: AppPallete.fieldpulseGrey.withValues(alpha: 0.6),
+              ),
+              Expanded(
+                child: steps.isEmpty
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+                        child: Text(
+                          _loading
+                              ? 'Loading directions…'
+                              : _userLocation == null
+                                  ? 'Turn on location to load turn-by-step here, or use Open in Maps for voice navigation.'
+                                  : 'No step list available yet. Use Open in Maps for full turn-by-turn.',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 14,
+                            height: 1.45,
+                            color: AppPallete.greyColor,
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                        itemCount: steps.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 14),
+                        itemBuilder: (c, index) {
+                          final step = steps[index];
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                child: Text(
+                                  '${index + 1}.',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppPallete.cypress,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      step.instruction,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 15,
+                                        height: 1.35,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    if (step.distanceMeters > 2) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        _formatDistance(step.distanceMeters),
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 12,
+                                          color: AppPallete.greyColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loadError != null) {
@@ -517,13 +670,35 @@ class _TechnicianJobNavigationScreenState
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    j.customerName,
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppPallete.cypress,
-                                    ),
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          j.customerName,
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppPallete.cypress,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'View steps',
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 40,
+                                          minHeight: 40,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.format_list_numbered_rounded,
+                                          color: AppPallete.cypress,
+                                        ),
+                                        onPressed: () =>
+                                            _showStepsPopup(context),
+                                      ),
+                                    ],
                                   ),
                                   const SizedBox(height: 8),
                                   _sheetSectionTitle('Status'),
@@ -558,18 +733,44 @@ class _TechnicianJobNavigationScreenState
                                   if (j.customerPhone.isNotEmpty) ...[
                                     const SizedBox(height: 16),
                                     _sheetSectionTitle('Phone'),
-                                    InkWell(
-                                      onTap: () => _dialCustomer(j.customerPhone),
-                                      child: Text(
-                                        j.customerPhone,
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 15,
-                                          height: 1.4,
-                                          color: AppPallete.cypress,
-                                          decoration: TextDecoration.underline,
-                                          decorationColor: AppPallete.cypress,
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            j.customerPhone,
+                                            style:
+                                                GoogleFonts.plusJakartaSans(
+                                              fontSize: 15,
+                                              height: 1.4,
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                        const SizedBox(width: 8),
+                                        OutlinedButton.icon(
+                                          onPressed: () =>
+                                              _dialCustomer(j.customerPhone),
+                                          icon: const Icon(
+                                            Icons.phone_rounded,
+                                            size: 18,
+                                          ),
+                                          label: Text(
+                                            'Call',
+                                            style: GoogleFonts
+                                                .plusJakartaSans(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor:
+                                                AppPallete.cypress,
+                                            side: const BorderSide(
+                                              color: AppPallete.cypress,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                   const SizedBox(height: 16),
@@ -694,6 +895,57 @@ class _TechnicianJobNavigationScreenState
                                       ...cr.mediaUploads.map(_navigationMediaTile),
                                     ],
                                   ],
+                                  if (j.status == 'pending' ||
+                                      j.status == 'in_progress') ...[
+                                    const SizedBox(height: 20),
+                                    if (j.status == 'pending')
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: ElevatedButton(
+                                          style: AppTheme.primaryCtaElevated,
+                                          onPressed:
+                                              _startingJob ? null : _startJob,
+                                          child: _startingJob
+                                              ? const SizedBox(
+                                                  height: 22,
+                                                  width: 22,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                    color: Colors.white,
+                                                  ),
+                                                )
+                                              : Text(
+                                                  'Start job',
+                                                  style: GoogleFonts
+                                                      .plusJakartaSans(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                    if (j.status == 'in_progress')
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: AppPallete.softjade
+                                              .withValues(alpha: 0.25),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Text(
+                                          'This job is in progress. Your '
+                                          'manager can see you\'ve started.',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppPallete.cypress,
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                   const SizedBox(height: 16),
                                   _sheetSectionTitle('Directions'),
                                   if (_route != null &&
@@ -742,105 +994,10 @@ class _TechnicianJobNavigationScreenState
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 20),
-                            if (_route != null && _route!.steps.isNotEmpty)
-                              Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    'Steps',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppPallete.greyColor,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                            const SizedBox(height: 28),
                           ],
                         ),
                       ),
-                      if (_route != null && _route!.steps.isNotEmpty)
-                        SliverList(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              final step = _route!.steps[index];
-                              return Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  20,
-                                  0,
-                                  20,
-                                  index == _route!.steps.length - 1 ? 24 : 12,
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SizedBox(
-                                      width: 28,
-                                      child: Text(
-                                        '${index + 1}.',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppPallete.cypress,
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            step.instruction,
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 15,
-                                              height: 1.35,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                          if (step.distanceMeters > 2) ...[
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              _formatDistance(
-                                                step.distanceMeters,
-                                              ),
-                                              style:
-                                                  GoogleFonts.plusJakartaSans(
-                                                fontSize: 12,
-                                                color: AppPallete.greyColor,
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                            childCount: _route!.steps.length,
-                          ),
-                        )
-                      else if (!_loading)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-                            child: Text(
-                              _userLocation == null
-                                  ? 'Turn on location to see step-by-step directions here, or use Open in Maps for voice navigation.'
-                                  : 'No step list available. Use Open in Maps for full turn-by-turn.',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 13,
-                                height: 1.4,
-                                color: AppPallete.greyColor,
-                              ),
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 );

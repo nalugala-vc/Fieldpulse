@@ -49,6 +49,28 @@ class AuthorizedHttp {
         (h) => http.delete(url, headers: {...h, ...?headers}),
       );
 
+  /// Multipart POST (e.g. checklist photo/signature). Omits JSON Content-Type so
+  /// the boundary is set by [request].
+  Future<http.Response> sendMultipart(http.MultipartRequest request) async {
+    Future<http.Response> attempt() async {
+      final auth = await _headers.authorizedHeaders();
+      auth.remove('Content-Type');
+      request.headers.addAll(auth);
+      final streamed = await request
+          .send()
+          .timeout(Duration(seconds: AppConfigs.timeoutDuration * 3));
+      return http.Response.fromStream(streamed);
+    }
+
+    var response = await attempt();
+    if (response.statusCode != 401) return response;
+
+    final refreshed = await _auth.refreshAccessToken();
+    if (refreshed.isLeft()) return response;
+
+    return attempt();
+  }
+
   Future<http.Response> _withRefresh(
     Future<http.Response> Function(Map<String, String> h) send,
   ) async {

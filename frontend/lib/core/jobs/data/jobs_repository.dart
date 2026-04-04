@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:fieldpulse/core/api/authorized_http.dart';
+import 'package:http/http.dart' as http;
 import 'package:fieldpulse/core/api/config.dart';
 import 'package:fieldpulse/core/api/endpoints.dart';
 import 'package:fieldpulse/core/jobs/models/job_models.dart';
@@ -219,6 +220,33 @@ class JobsRepository {
     }
   }
 
+  /// POST `/jobs/{id}/start/` — assigned technician: pending → in_progress (idempotent).
+  Future<Either<AppFailure, JobDetail>> startJob(int id) async {
+    try {
+      final response = await _http.post(
+        _uri(Endpoints.jobStart(id)),
+        body: '{}',
+        headers: {'Content-Type': 'application/json'},
+      );
+      final body = jsonDecode(response.body);
+      if (response.statusCode != 200) {
+        return Left(
+          AppFailure(
+            body is Map<String, dynamic>
+                ? _err(body)
+                : 'Failed to start job',
+          ),
+        );
+      }
+      if (body is! Map<String, dynamic>) {
+        return Left(AppFailure('Invalid response'));
+      }
+      return Right(JobDetail.fromJson(body));
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
+
   Future<Either<AppFailure, JobDetail>> assignJob(
     int id,
     int technicianId,
@@ -242,6 +270,128 @@ class JobsRepository {
         return Left(AppFailure('Invalid response'));
       }
       return Right(JobDetail.fromJson(body));
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
+
+  /// GET `/jobs/{id}/checklist/` — `null` when no response exists yet.
+  Future<Either<AppFailure, ChecklistResponseRef?>> getJobChecklist(int id) async {
+    try {
+      final response = await _http.get(_uri(Endpoints.jobChecklist(id)));
+      final raw = response.body.trim();
+      if (response.statusCode != 200) {
+        final body = raw.isEmpty ? null : jsonDecode(raw);
+        return Left(
+          AppFailure(
+            body is Map<String, dynamic> ? _err(body) : 'Failed to load checklist',
+          ),
+        );
+      }
+      if (raw.isEmpty || raw == 'null') {
+        return const Right(null);
+      }
+      final body = jsonDecode(raw);
+      if (body == null) return const Right(null);
+      if (body is! Map<String, dynamic>) {
+        return Left(AppFailure('Invalid checklist response'));
+      }
+      return Right(ChecklistResponseRef.fromJson(body));
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
+
+  /// POST `/jobs/{id}/checklist/` — save draft or submit (completes job when submitted).
+  Future<Either<AppFailure, ChecklistResponseRef>> postJobChecklist({
+    required int jobId,
+    required Map<String, dynamic> fieldValues,
+    required String status,
+  }) async {
+    try {
+      final response = await _http.post(
+        _uri(Endpoints.jobChecklist(jobId)),
+        body: jsonEncode({'field_values': fieldValues, 'status': status}),
+        headers: {'Content-Type': 'application/json'},
+      );
+      final body = jsonDecode(response.body);
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        return Left(
+          AppFailure(
+            body is Map<String, dynamic> ? _err(body) : 'Failed to save checklist',
+          ),
+        );
+      }
+      if (body is! Map<String, dynamic>) {
+        return Left(AppFailure('Invalid response'));
+      }
+      return Right(ChecklistResponseRef.fromJson(body));
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
+
+  Future<Either<AppFailure, Map<String, dynamic>>> uploadChecklistPhoto({
+    required int jobId,
+    required String fieldKey,
+    required List<int> bytes,
+    String filename = 'photo.jpg',
+  }) async {
+    return _uploadChecklistMedia(
+      uri: _uri(Endpoints.uploadsPhoto),
+      jobId: jobId,
+      fieldKey: fieldKey,
+      bytes: bytes,
+      filename: filename,
+    );
+  }
+
+  Future<Either<AppFailure, Map<String, dynamic>>> uploadChecklistSignature({
+    required int jobId,
+    required String fieldKey,
+    required List<int> bytes,
+    String filename = 'signature.png',
+  }) async {
+    return _uploadChecklistMedia(
+      uri: _uri(Endpoints.uploadsSignature),
+      jobId: jobId,
+      fieldKey: fieldKey,
+      bytes: bytes,
+      filename: filename,
+    );
+  }
+
+  Future<Either<AppFailure, Map<String, dynamic>>> _uploadChecklistMedia({
+    required Uri uri,
+    required int jobId,
+    required String fieldKey,
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    try {
+      final file = http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: filename,
+      );
+      final req = http.MultipartRequest('POST', uri)
+        ..fields['job_id'] = '$jobId'
+        ..fields['field_key'] = fieldKey
+        ..files.add(file);
+
+      final response = await _http.sendMultipart(req);
+      final body = jsonDecode(response.body);
+      if (response.statusCode != 201 && response.statusCode != 200) {
+        return Left(
+          AppFailure(
+            body is Map<String, dynamic> ? _err(body) : 'Upload failed',
+          ),
+        );
+      }
+      if (body is! Map<String, dynamic>) {
+        return Left(AppFailure('Invalid upload response'));
+      }
+      return Right(body);
     } catch (e) {
       return Left(AppFailure(e.toString()));
     }

@@ -155,6 +155,35 @@ class JobDetailView(RetrieveUpdateAPIView):
         )
 
 
+class JobStartView(APIView):
+    """
+    POST — assigned technician marks the job in progress (pending → in_progress).
+
+    Idempotent: if already in progress, returns current detail. Managers see status
+    on job list/detail without polling checklist.
+    """
+
+    permission_classes = [IsAuthenticated, IsAssignedTechnicianForJob]
+
+    def post(self, request, pk):
+        with transaction.atomic():
+            job = get_object_or_404(Job.objects.select_for_update(), pk=pk)
+            self.check_object_permissions(request, job)
+            if job.status == Job.COMPLETED:
+                raise Conflict('Job is already completed.')
+            if job.status == Job.CANCELLED:
+                raise Conflict('Job is cancelled.')
+            if job.status == Job.PENDING:
+                job.status = Job.IN_PROGRESS
+                job.server_version += 1
+                job.save(update_fields=['status', 'server_version', 'updated_at'])
+            elif job.status != Job.IN_PROGRESS:
+                raise Conflict('Cannot start this job.')
+
+        job = _job_detail_queryset().get(pk=job.pk)
+        return Response(JobDetailSerializer(job).data)
+
+
 class JobCancelView(APIView):
     """POST — set job to cancelled (manager only). Pending or in progress only."""
 

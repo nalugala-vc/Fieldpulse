@@ -23,6 +23,8 @@ class Endpoints {
   static String jobDetail(int id) => '/api/jobs/$id/';
   static String jobAssign(int id) => '/api/jobs/$id/assign/';
 
+  static String jobStart(int id) => '/api/jobs/$id/start/';
+
   static String jobCancel(int id) => '/api/jobs/$id/cancel/';
   static String jobSchema(int jobId) => '/api/jobs/$jobId/schema/';
   static String jobChecklist(int jobId) => '/api/jobs/$jobId/checklist/';

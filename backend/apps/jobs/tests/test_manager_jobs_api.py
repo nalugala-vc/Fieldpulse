@@ -342,3 +342,71 @@ class ManagerJobsAPITests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         ids = [row['id'] for row in res.data.get('results', [])]
         self.assertIn(job.pk, ids)
+
+    def test_technician_start_job_pending_to_in_progress(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        url = reverse('jobs:job-start', kwargs={'pk': job_id})
+        headers = self._auth_header(self.tech_a)
+        res = self.client.post(url, {}, format='json', **headers)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['status'], Job.IN_PROGRESS)
+
+    def test_technician_start_job_idempotent_when_in_progress(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        Job.objects.filter(pk=job_id).update(status=Job.IN_PROGRESS)
+        url = reverse('jobs:job-start', kwargs={'pk': job_id})
+        headers = self._auth_header(self.tech_a)
+        res = self.client.post(url, {}, format='json', **headers)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['status'], Job.IN_PROGRESS)
+
+    def test_technician_start_job_forbidden_when_not_assigned(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        url = reverse('jobs:job-start', kwargs={'pk': job_id})
+        headers = self._auth_header(self.tech_b)
+        res = self.client.post(url, {}, format='json', **headers)
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_manager_cannot_start_job_via_start_endpoint(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        url = reverse('jobs:job-start', kwargs={'pk': job_id})
+        res = self.client.post(url, {}, format='json', **self.auth_headers)
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_technician_start_job_conflict_when_completed(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        Job.objects.filter(pk=job_id).update(status=Job.COMPLETED)
+        url = reverse('jobs:job-start', kwargs={'pk': job_id})
+        headers = self._auth_header(self.tech_a)
+        res = self.client.post(url, {}, format='json', **headers)
+        self.assertEqual(res.status_code, status.HTTP_409_CONFLICT)
