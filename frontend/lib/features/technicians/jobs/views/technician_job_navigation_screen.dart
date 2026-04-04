@@ -7,6 +7,7 @@ import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/technicians/jobs/data/osrm_directions_service.dart';
+import 'package:fieldpulse/features/technicians/jobs/views/technician_checklist_sheet.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -380,6 +381,33 @@ class _TechnicianJobNavigationScreenState
         );
       },
     );
+  }
+
+  Future<void> _openChecklistToCompleteJob() async {
+    final d = _detail;
+    if (d == null) return;
+    if (d.checklistSchema == null) {
+      if (!mounted) return;
+      AppToast.warning(
+        context,
+        'No checklist',
+        description:
+            'This job has no checklist to fill in. Contact your manager if '
+            'that is unexpected.',
+      );
+      return;
+    }
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.sizeOf(ctx).height * 0.92,
+        child: TechnicianChecklistSheet(jobDetail: d),
+      ),
+    );
+    if (ok == true && mounted) await _bootstrap();
   }
 
   void _showStepsPopup(BuildContext context) {
@@ -966,72 +994,122 @@ class _TechnicianJobNavigationScreenState
                                   if (j.status == 'pending' ||
                                       j.status == 'in_progress') ...[
                                     const SizedBox(height: 20),
-                                    if (j.status == 'pending')
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          SizedBox(
-                                            width: double.infinity,
-                                            child: ElevatedButton(
-                                              style: AppTheme.primaryCtaElevated,
-                                              onPressed: _startingJob
-                                                  ? null
-                                                  : _startJob,
-                                              child: _startingJob
-                                                  ? const SizedBox(
-                                                      height: 22,
-                                                      width: 22,
-                                                      child:
-                                                          CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        color: Colors.white,
-                                                      ),
-                                                    )
-                                                  : Text(
-                                                      'Start job',
-                                                      style: GoogleFonts
-                                                          .plusJakartaSans(
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                      ),
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton(
+                                            onPressed: (dest != null ||
+                                                    j.address
+                                                        .trim()
+                                                        .isNotEmpty)
+                                                ? _openInSystemMaps
+                                                : null,
+                                            style: OutlinedButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                vertical: 14,
+                                              ),
+                                              foregroundColor:
+                                                  AppPallete.cypress,
+                                              side: const BorderSide(
+                                                color: AppPallete.cypress,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'Open in Maps',
+                                              textAlign: TextAlign.center,
+                                              style: GoogleFonts
+                                                  .plusJakartaSans(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: j.status == 'pending'
+                                              ? ElevatedButton(
+                                                  style: AppTheme
+                                                      .primaryCtaElevated,
+                                                  onPressed: _startingJob
+                                                      ? null
+                                                      : _startJob,
+                                                  child: _startingJob
+                                                      ? const SizedBox(
+                                                          height: 22,
+                                                          width: 22,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                            color:
+                                                                Colors.white,
+                                                          ),
+                                                        )
+                                                      : Text(
+                                                          'Start job',
+                                                          textAlign:
+                                                              TextAlign.center,
+                                                          style: GoogleFonts
+                                                              .plusJakartaSans(
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .w700,
+                                                            fontSize: 13,
+                                                          ),
+                                                        ),
+                                                )
+                                              : ElevatedButton(
+                                                  style: AppTheme
+                                                      .primaryCtaElevated,
+                                                  onPressed: () =>
+                                                      _openChecklistToCompleteJob(),
+                                                  child: Text(
+                                                    'Complete job',
+                                                    textAlign: TextAlign.center,
+                                                    style: GoogleFonts
+                                                        .plusJakartaSans(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontSize: 13,
                                                     ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            'Location must be on and you must '
-                                            'be within 100 m of the job site '
-                                            'pin.',
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 12,
-                                              height: 1.35,
-                                              color: AppPallete.greyColor,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    if (j.status == 'in_progress')
-                                      Container(
-                                        width: double.infinity,
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          color: AppPallete.softjade
-                                              .withValues(alpha: 0.25),
-                                          borderRadius:
-                                              BorderRadius.circular(12),
+                                                  ),
+                                                ),
                                         ),
-                                        child: Text(
-                                          'This job is in progress. Your '
-                                          'manager can see you\'ve started.',
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppPallete.cypress,
-                                            height: 1.35,
-                                          ),
+                                      ],
+                                    ),
+                                    if (j.status == 'pending') ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'Location must be on and you must '
+                                        'be within 100 m of the job site '
+                                        'pin.',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 12,
+                                          height: 1.35,
+                                          color: AppPallete.greyColor,
                                         ),
                                       ),
+                                    ],
+                                    if (j.status == 'in_progress') ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'Job in progress — your manager is '
+                                        'notified. Finish the checklist to '
+                                        'complete.',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 12,
+                                          height: 1.35,
+                                          color: AppPallete.greyColor,
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                   const SizedBox(height: 16),
                                   _sheetSectionTitle('Directions'),
@@ -1059,28 +1137,31 @@ class _TechnicianJobNavigationScreenState
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 16),
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 20),
-                              child: SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton(
-                                  style: AppTheme.primaryCtaElevated,
-                                  onPressed:
-                                      (dest != null ||
-                                              j.address.trim().isNotEmpty)
-                                          ? _openInSystemMaps
-                                          : null,
-                                  child: Text(
-                                    'Open in Maps',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontWeight: FontWeight.w600,
+                            if (j.status != 'pending' &&
+                                j.status != 'in_progress') ...[
+                              const SizedBox(height: 16),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                ),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton(
+                                    style: AppTheme.primaryCtaElevated,
+                                    onPressed: (dest != null ||
+                                            j.address.trim().isNotEmpty)
+                                        ? _openInSystemMaps
+                                        : null,
+                                    child: Text(
+                                      'Open in Maps',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
+                            ],
                             const SizedBox(height: 28),
                           ],
                         ),
