@@ -8,10 +8,12 @@ class JobSearchBar extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onChanged,
+    this.hintText,
   });
 
   final TextEditingController controller;
   final VoidCallback onChanged;
+  final String? hintText;
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +24,7 @@ class JobSearchBar extends StatelessWidget {
         onChanged: (_) => onChanged(),
         style: GoogleFonts.plusJakartaSans(fontSize: 15),
         decoration: InputDecoration(
-          hintText: 'Search jobs…',
+          hintText: hintText ?? 'Search job',
           prefixIcon: const Padding(
             padding: EdgeInsets.only(left: 12, right: 8),
             child: HeroIcon(

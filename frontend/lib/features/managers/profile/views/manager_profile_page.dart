@@ -194,9 +194,13 @@ class _ManagerProfilePageState extends State<ManagerProfilePage> {
                 borderRadius: BorderRadius.circular(14),
                 side: const BorderSide(color: AppPallete.fieldpulseGrey),
               ),
+              clipBehavior: Clip.antiAlias,
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   ListTile(
+                    tileColor: AppPallete.cloudwhite,
+                    shape: const RoundedRectangleBorder(),
                     leading: HeroIcon(
                       HeroIcons.pencilSquare,
                       style: HeroIconStyle.outline,
@@ -212,8 +216,16 @@ class _ManagerProfilePageState extends State<ManagerProfilePage> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _openEditProfile,
                   ),
-                  const Divider(height: 1),
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: AppPallete.fieldpulseGrey.withValues(alpha: 0.55),
+                  ),
                   ListTile(
+                    tileColor: AppPallete.cloudwhite,
+                    shape: const RoundedRectangleBorder(),
                     leading: HeroIcon(
                       HeroIcons.key,
                       style: HeroIconStyle.outline,

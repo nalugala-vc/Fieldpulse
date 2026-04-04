@@ -7,6 +7,7 @@ import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/managers/jobs/data/manager_catalog_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/models/technician_model.dart';
 import 'package:fieldpulse/features/managers/jobs/models/technician_overview_model.dart';
+import 'package:fieldpulse/features/managers/jobs/widgets/job_search_bar.dart';
 import 'package:fieldpulse/features/managers/team/widgets/edit_team_member_sheet.dart';
 import 'package:fieldpulse/features/managers/team/widgets/invite_team_member_sheet.dart';
 import 'package:flutter/material.dart';
@@ -49,11 +50,34 @@ class _ManagerTeamPageState extends State<ManagerTeamPage> {
   List<TechnicianOverviewModel> _items = [];
   bool _loading = true;
   String? _error;
+  final _searchController = TextEditingController();
+
+  List<TechnicianOverviewModel> _visibleTeam() {
+    final q = _searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return _items;
+    return _items.where((row) {
+      final t = row.technician;
+      if (t.displayName.toLowerCase().contains(q)) return true;
+      if (t.email.toLowerCase().contains(q)) return true;
+      if (t.phoneNumber.toLowerCase().contains(q)) return true;
+      if ('${t.id}'.contains(q)) return true;
+      for (final r in t.roles) {
+        if (r.toLowerCase().contains(q)) return true;
+      }
+      return false;
+    }).toList();
+  }
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -296,17 +320,51 @@ class _ManagerTeamPageState extends State<ManagerTeamPage> {
                       style: GoogleFonts.plusJakartaSans(color: AppPallete.error),
                     ),
                   )
-                : RefreshIndicator(
-                    color: AppPallete.cypress,
-                    onRefresh: _load,
-                    child: SlidableAutoCloseBehavior(
-                      child: ListView.separated(
-                        padding:
-                            const EdgeInsets.fromLTRB(16, 16, 16, 100),
-                        itemCount: _items.length,
-                        separatorBuilder: (_, __) => spaceH10,
-                        itemBuilder: (context, i) {
-                          final row = _items[i];
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      JobSearchBar(
+                        controller: _searchController,
+                        onChanged: () => setState(() {}),
+                        hintText: 'Search team',
+                      ),
+                      Expanded(
+                        child: RefreshIndicator(
+                          color: AppPallete.cypress,
+                          onRefresh: _load,
+                          child: Builder(
+                            builder: (context) {
+                              final visible = _visibleTeam();
+                              if (_items.isNotEmpty && visible.isEmpty) {
+                                return ListView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding: const EdgeInsets.only(top: 48),
+                                  children: [
+                                    Center(
+                                      child: Text(
+                                        'No team members match your search.',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          color: AppPallete.greyColor,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }
+                              return SlidableAutoCloseBehavior(
+                                child: ListView.separated(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    8,
+                                    16,
+                                    100,
+                                  ),
+                                  itemCount: visible.length,
+                                  separatorBuilder: (_, __) => spaceH10,
+                                  itemBuilder: (context, i) {
+                                    final row = visible[i];
                           final t = row.technician;
                           final isSelf = myId != null && t.id == myId;
                           final card = Card(
@@ -468,9 +526,14 @@ class _ManagerTeamPageState extends State<ManagerTeamPage> {
                                   ),
                             child: card,
                           );
-                        },
+                                    },
+                                  ),
+                                );
+                            },
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
       ),
     );

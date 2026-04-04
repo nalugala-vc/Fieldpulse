@@ -9,6 +9,8 @@ import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
 import 'package:fieldpulse/features/managers/jobs/views/create_job_sheet.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/job_list_card.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/job_search_bar.dart';
+import 'package:fieldpulse/features/managers/jobs/models/job_list_group_header.dart';
+import 'package:fieldpulse/features/managers/jobs/widgets/job_scope_selector.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/job_status_filter_chips.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/jobs_calendar_header.dart';
 import 'package:flutter/material.dart';
@@ -52,7 +54,7 @@ class ManagerJobsPage extends StatelessWidget {
             child: RefreshIndicator(
               color: AppPallete.cypress,
               onRefresh: () async {
-                await controller.loadJobsForSelectedDay();
+                await controller.reloadJobList();
                 await controller.refreshJobMarkersForMonth(controller.selectedDay);
               },
               child: CustomScrollView(
@@ -67,6 +69,9 @@ class ManagerJobsPage extends StatelessWidget {
                         AppRoutePaths.managerNotifications,
                       ),
                     ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: JobScopeSelector(controller: controller),
                   ),
                   if (controller.listError != null)
                     SliverToBoxAdapter(
@@ -105,7 +110,7 @@ class ManagerJobsPage extends StatelessWidget {
                       hasScrollBody: false,
                       child: Center(
                         child: Text(
-                          'No jobs in this view.',
+                          controller.emptyJobsHint,
                           style: GoogleFonts.plusJakartaSans(
                             color: AppPallete.greyColor,
                             fontSize: 15,
@@ -121,18 +126,20 @@ class ManagerJobsPage extends StatelessWidget {
                           (context, index) {
                             final entries = controller.groupedJobEntries;
                             final e = entries[index];
-                            if (e is String) {
+                            if (e is JobListGroupHeader) {
                               return Padding(
                                 padding: EdgeInsets.only(
                                   top: index == 0 ? 0 : 16,
                                   bottom: 8,
                                 ),
                                 child: Text(
-                                  e,
+                                  e.label,
                                   style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 13,
+                                    fontSize: e.isDateSection ? 14 : 13,
                                     fontWeight: FontWeight.w700,
-                                    color: AppPallete.greyColor,
+                                    color: e.isDateSection
+                                        ? AppPallete.cypress
+                                        : AppPallete.greyColor,
                                     letterSpacing: 0.4,
                                   ),
                                 ),
@@ -176,7 +183,7 @@ class ManagerJobsPage extends StatelessWidget {
     );
     if (created == true && context.mounted) {
       AppToast.success(context, 'Job created');
-      await controller.loadJobsForSelectedDay();
+      await controller.reloadJobList();
       await controller.refreshJobMarkersForMonth(controller.selectedDay);
     }
   }

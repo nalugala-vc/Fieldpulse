@@ -2,6 +2,7 @@ import 'package:fieldpulse/core/controller/base_controller.dart';
 import 'package:fieldpulse/core/utils/failure/app_failure.dart';
 import 'package:fieldpulse/features/managers/jobs/models/checklist_schema_model.dart';
 import 'package:fieldpulse/features/managers/schemas/data/checklist_schemas_repository.dart';
+import 'package:flutter/material.dart';
 import 'package:fpdart/fpdart.dart';
 
 class ManagerSchemasController extends BaseController {
@@ -10,8 +11,24 @@ class ManagerSchemasController extends BaseController {
 
   final ChecklistSchemasRepository _repository;
 
+  final searchController = TextEditingController();
+
   List<ChecklistSchemaModel> schemas = [];
   String? listError;
+
+  List<ChecklistSchemaModel> get visibleSchemas {
+    final q = searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return schemas;
+    return schemas.where((s) {
+      if (s.jobType.toLowerCase().contains(q)) return true;
+      if ('${s.id}'.contains(q)) return true;
+      if ('${s.version}'.contains(q)) return true;
+      if (s.label.toLowerCase().contains(q)) return true;
+      return false;
+    }).toList();
+  }
+
+  void onSearchChanged() => update();
 
   @override
   void setBusy(bool value) {
@@ -55,5 +72,11 @@ class ManagerSchemasController extends BaseController {
     }
     await load();
     return const Right(unit);
+  }
+
+  @override
+  void onClose() {
+    searchController.dispose();
+    super.onClose();
   }
 }

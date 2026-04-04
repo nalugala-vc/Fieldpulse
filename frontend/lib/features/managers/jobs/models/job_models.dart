@@ -12,6 +12,7 @@ class JobSummary {
     required this.scheduledStart,
     required this.scheduledEnd,
     this.assignedTechnicianId,
+    this.assignedTechnicianName,
     this.checklistSchemaId,
     this.latitude,
     this.longitude,
@@ -27,6 +28,7 @@ class JobSummary {
   final DateTime scheduledStart;
   final DateTime scheduledEnd;
   final int? assignedTechnicianId;
+  final String? assignedTechnicianName;
   final int? checklistSchemaId;
   final double? latitude;
   final double? longitude;
@@ -45,6 +47,10 @@ class JobSummary {
       assignedTechnicianId: json['assigned_technician_id'] == null
           ? null
           : jsonInt(json['assigned_technician_id']),
+      assignedTechnicianName: () {
+        final s = json['assigned_technician_name']?.toString().trim() ?? '';
+        return s.isEmpty ? null : s;
+      }(),
       checklistSchemaId: json['checklist_schema_id'] == null
           ? null
           : jsonInt(json['checklist_schema_id']),

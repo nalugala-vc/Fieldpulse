@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:fieldpulse/core/controller/base_controller.dart';
 import 'package:fieldpulse/features/managers/jobs/data/jobs_repository.dart';
+import 'package:fieldpulse/features/managers/jobs/models/job_list_group_header.dart';
+import 'package:fieldpulse/features/managers/jobs/models/job_list_scope.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -24,45 +26,80 @@ class ManagerJobsController extends BaseController {
   @override
   void onReady() {
     super.onReady();
-    unawaited(loadJobsForSelectedDay());
+    unawaited(reloadJobList());
     unawaited(refreshJobMarkersForMonth(selectedDay));
   }
 
   DateTime selectedDay = DateTime.now();
 
+  JobListScope jobListScope = JobListScope.day;
+
+  /// Default: last 7 days ending today (date-only). Field initializers run for every
+  /// instance so this stays valid across hot reload (unlike `late` + ctor body).
+  DateTime rangeEnd = ManagerJobsController._dateOnly(DateTime.now());
+
+  DateTime rangeStart =
+      ManagerJobsController._dateOnly(DateTime.now()).subtract(const Duration(days: 6));
+
   String? statusFilter;
 
   final searchController = TextEditingController();
 
-  List<JobSummary> _allForDay = [];
+  List<JobSummary> _allLoadedJobs = [];
   List<JobSummary> visibleJobs = [];
 
   final Set<DateTime> daysWithJobs = {};
 
-  /// Headers (String) and jobs (JobSummary) for grouped list UI.
+  static DateTime _dateOnly(DateTime d) =>
+      DateTime(d.year, d.month, d.day);
+
+  /// Headers and jobs for the list UI.
   List<Object> get groupedJobEntries {
-    const order = ['pending', 'in_progress', 'completed'];
-    const labels = <String, String>{
-      'pending': 'Pending',
-      'in_progress': 'In progress',
-      'completed': 'Completed',
-    };
-    final grouped = {for (final s in order) s: <JobSummary>[]};
-    for (final j in visibleJobs) {
-      final k = grouped.containsKey(j.status) ? j.status : 'pending';
-      grouped[k]!.add(j);
+    if (jobListScope == JobListScope.day) {
+      const order = ['pending', 'in_progress', 'completed'];
+      const labels = <String, String>{
+        'pending': 'Pending',
+        'in_progress': 'In progress',
+        'completed': 'Completed',
+      };
+      final grouped = {for (final s in order) s: <JobSummary>[]};
+      for (final j in visibleJobs) {
+        final k = grouped.containsKey(j.status) ? j.status : 'pending';
+        grouped[k]!.add(j);
+      }
+      for (final list in grouped.values) {
+        list.sort(
+          (a, b) => a.scheduledStart.compareTo(b.scheduledStart),
+        );
+      }
+      final out = <Object>[];
+      for (final s in order) {
+        final list = grouped[s]!;
+        if (list.isEmpty) continue;
+        out.add(JobListGroupHeader(labels[s]!));
+        out.addAll(list);
+      }
+      return out;
     }
-    for (final list in grouped.values) {
-      list.sort(
-        (a, b) => a.scheduledStart.compareTo(b.scheduledStart),
-      );
-    }
+
+    final sorted = List<JobSummary>.of(visibleJobs)
+      ..sort((a, b) => a.scheduledStart.compareTo(b.scheduledStart));
     final out = <Object>[];
-    for (final s in order) {
-      final list = grouped[s]!;
-      if (list.isEmpty) continue;
-      out.add(labels[s]!);
-      out.addAll(list);
+    DateTime? lastHeaderDay;
+    final headerFmt = DateFormat.yMMMEd();
+    for (final j in sorted) {
+      final local = j.scheduledStart.toLocal();
+      final day = DateTime(local.year, local.month, local.day);
+      if (lastHeaderDay == null || day != lastHeaderDay) {
+        lastHeaderDay = day;
+        out.add(
+          JobListGroupHeader(
+            headerFmt.format(day),
+            isDateSection: true,
+          ),
+        );
+      }
+      out.add(j);
     }
     return out;
   }
@@ -89,62 +126,149 @@ class ManagerJobsController extends BaseController {
     });
   }
 
-  Future<void> loadJobsForSelectedDay() async {
+  (String, String) _scheduledIsoBoundsForMultiDayScope() {
+    final fmt0 = DateFormat("yyyy-MM-dd'T'00:00:00");
+    final fmt1 = DateFormat("yyyy-MM-dd'T'23:59:59");
+    switch (jobListScope) {
+      case JobListScope.range:
+        return (fmt0.format(rangeStart), fmt1.format(rangeEnd));
+      case JobListScope.month:
+        final first = DateTime(selectedDay.year, selectedDay.month, 1);
+        final last = DateTime(selectedDay.year, selectedDay.month + 1, 0);
+        return (fmt0.format(first), fmt1.format(last));
+      case JobListScope.year:
+        final first = DateTime(selectedDay.year, 1, 1);
+        final last = DateTime(selectedDay.year, 12, 31);
+        return (fmt0.format(first), fmt1.format(last));
+      case JobListScope.day:
+        throw StateError('day scope uses listJobsForDate');
+    }
+  }
+
+  Future<void> reloadJobList() async {
     setBusy(true);
     update();
-    final startDay = DateTime(
-      selectedDay.year,
-      selectedDay.month,
-      selectedDay.day,
-    );
 
-    final result = await _jobsRepository.listJobsForDate(
-      scheduledDateYyyyMmDd: DateFormat('yyyy-MM-dd').format(startDay),
-      status: statusFilter,
-    );
+    if (jobListScope == JobListScope.day) {
+      final startDay = _dateOnly(selectedDay);
+      final result = await _jobsRepository.listJobsForDate(
+        scheduledDateYyyyMmDd: DateFormat('yyyy-MM-dd').format(startDay),
+        status: statusFilter,
+      );
+      result.fold(
+        (f) {
+          listError = f.message;
+          _allLoadedJobs = [];
+          visibleJobs = [];
+        },
+        (list) {
+          listError = null;
+          _allLoadedJobs = list;
+          _applySearch();
+        },
+      );
+    } else {
+      final bounds = _scheduledIsoBoundsForMultiDayScope();
+      final result = await _jobsRepository.listJobsInRange(
+        scheduledFromIso: bounds.$1,
+        scheduledToIso: bounds.$2,
+        status: statusFilter,
+      );
+      result.fold(
+        (f) {
+          listError = f.message;
+          _allLoadedJobs = [];
+          visibleJobs = [];
+        },
+        (list) {
+          listError = null;
+          _allLoadedJobs = list;
+          _applySearch();
+        },
+      );
+    }
 
-    result.fold(
-      (f) {
-        listError = f.message;
-        _allForDay = [];
-        visibleJobs = [];
-      },
-      (list) {
-        listError = null;
-        _allForDay = list;
-        _applySearch();
-      },
-    );
     setBusy(false);
     update();
   }
 
+  /// Backwards-compatible name for pull-to-refresh and after create.
+  Future<void> loadJobsForSelectedDay() => reloadJobList();
+
+  void setJobListScope(JobListScope scope) {
+    jobListScope = scope;
+    unawaited(reloadJobList());
+  }
+
+  void applyDateRange(DateTime start, DateTime end) {
+    var a = _dateOnly(start);
+    var b = _dateOnly(end);
+    if (b.isBefore(a)) {
+      final t = a;
+      a = b;
+      b = t;
+    }
+    rangeStart = a;
+    rangeEnd = b;
+    if (jobListScope == JobListScope.range) {
+      unawaited(reloadJobList());
+    } else {
+      update();
+    }
+  }
+
   void onDaySelected(DateTime selected) {
-    selectedDay = DateTime(selected.year, selected.month, selected.day);
-    loadJobsForSelectedDay();
+    selectedDay = _dateOnly(selected);
+    unawaited(reloadJobList());
     unawaited(refreshJobMarkersForMonth(selectedDay));
   }
 
   void setStatusFilter(String? status) {
     statusFilter = status;
-    unawaited(loadJobsForSelectedDay());
+    unawaited(reloadJobList());
     unawaited(refreshJobMarkersForMonth(selectedDay));
   }
 
   void onSearchChanged() => _applySearch();
 
+  String get emptyJobsHint {
+    if (_allLoadedJobs.isEmpty) {
+      switch (jobListScope) {
+        case JobListScope.day:
+          return 'No jobs on this day.';
+        case JobListScope.range:
+          return 'No jobs in this date range.';
+        case JobListScope.month:
+          return 'No jobs this month.';
+        case JobListScope.year:
+          return 'No jobs this year.';
+      }
+    }
+    if (searchController.text.trim().isNotEmpty) {
+      return 'No jobs match your search.';
+    }
+    return 'No jobs in this view.';
+  }
+
   void _applySearch() {
     final q = searchController.text.trim().toLowerCase();
     if (q.isEmpty) {
-      visibleJobs = List.of(_allForDay);
+      visibleJobs = List.of(_allLoadedJobs);
     } else {
-      visibleJobs = _allForDay.where((j) {
-        return j.customerName.toLowerCase().contains(q) ||
-            j.address.toLowerCase().contains(q) ||
-            j.description.toLowerCase().contains(q);
-      }).toList();
+      visibleJobs = _allLoadedJobs.where((j) => _jobMatchesQuery(j, q)).toList();
     }
     update();
+  }
+
+  bool _jobMatchesQuery(JobSummary j, String q) {
+    if (j.customerName.toLowerCase().contains(q)) return true;
+    if (j.address.toLowerCase().contains(q)) return true;
+    if (j.description.toLowerCase().contains(q)) return true;
+    if (j.customerPhone.toLowerCase().contains(q)) return true;
+    if ('${j.id}'.contains(q)) return true;
+    final tech = (j.assignedTechnicianName ?? '').toLowerCase();
+    if (tech.contains(q)) return true;
+    return false;
   }
 
   @override

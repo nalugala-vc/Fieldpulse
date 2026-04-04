@@ -88,6 +88,8 @@ class ChecklistSchemaSerializer(serializers.ModelSerializer):
 
 
 class JobListSerializer(serializers.ModelSerializer):
+    assigned_technician_name = serializers.SerializerMethodField()
+
     class Meta:
         model = Job
         fields = [
@@ -103,11 +105,19 @@ class JobListSerializer(serializers.ModelSerializer):
             'scheduled_end',
             'status',
             'assigned_technician_id',
+            'assigned_technician_name',
             'checklist_schema_id',
             'server_version',
             'created_at',
             'updated_at',
         ]
+
+    def get_assigned_technician_name(self, obj):
+        tech = obj.assigned_technician
+        if tech is None:
+            return ''
+        name = f'{tech.first_name or ""} {tech.last_name or ""}'.strip()
+        return name or (tech.email or '')
 
 
 class JobCreateSerializer(serializers.ModelSerializer):

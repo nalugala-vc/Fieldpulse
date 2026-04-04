@@ -3,6 +3,7 @@ import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/managers/jobs/models/checklist_schema_model.dart';
+import 'package:fieldpulse/features/managers/jobs/widgets/job_search_bar.dart';
 import 'package:fieldpulse/features/managers/schemas/controllers/manager_schemas_controller.dart';
 import 'package:fieldpulse/features/managers/schemas/data/checklist_schemas_repository.dart';
 import 'package:flutter/material.dart';
@@ -160,35 +161,75 @@ class _ManagerSchemasPageState extends State<ManagerSchemasPage> {
                           ),
                         ),
                       )
-                    : RefreshIndicator(
-                        color: AppPallete.cypress,
-                        onRefresh: controller.load,
-                        child: controller.schemas.isEmpty
-                            ? ListView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                children: [
-                                  SizedBox(
-                                    height:
-                                        MediaQuery.sizeOf(context).height * 0.5,
-                                    child: Center(
-                                      child: Text(
-                                        'No schemas yet. Tap “New schema”.',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          color: AppPallete.greyColor,
-                                          fontSize: 15,
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          JobSearchBar(
+                            controller: controller.searchController,
+                            onChanged: controller.onSearchChanged,
+                            hintText: 'Search schema',
+                          ),
+                          Expanded(
+                            child: RefreshIndicator(
+                              color: AppPallete.cypress,
+                              onRefresh: controller.load,
+                              child: controller.schemas.isEmpty
+                                  ? ListView(
+                                      physics:
+                                          const AlwaysScrollableScrollPhysics(),
+                                      children: [
+                                        SizedBox(
+                                          height: MediaQuery.sizeOf(context)
+                                                  .height *
+                                              0.45,
+                                          child: Center(
+                                            child: Text(
+                                              'No schemas yet. Tap “New schema”.',
+                                              style: GoogleFonts.plusJakartaSans(
+                                                color: AppPallete.greyColor,
+                                                fontSize: 15,
+                                              ),
+                                            ),
+                                          ),
                                         ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : ListView.separated(
-                                padding:
-                                    const EdgeInsets.fromLTRB(16, 16, 16, 100),
-                                itemCount: controller.schemas.length,
-                                separatorBuilder: (_, __) => spaceH10,
-                                itemBuilder: (context, i) {
-                                  final s = controller.schemas[i];
+                                      ],
+                                    )
+                                  : controller.visibleSchemas.isEmpty
+                                      ? ListView(
+                                          physics:
+                                              const AlwaysScrollableScrollPhysics(),
+                                          children: [
+                                            SizedBox(
+                                              height: MediaQuery.sizeOf(context)
+                                                      .height *
+                                                  0.35,
+                                              child: Center(
+                                                child: Text(
+                                                  'No schemas match your search.',
+                                                  style: GoogleFonts
+                                                      .plusJakartaSans(
+                                                    color: AppPallete.greyColor,
+                                                    fontSize: 15,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      : ListView.separated(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            16,
+                                            8,
+                                            16,
+                                            100,
+                                          ),
+                                          itemCount:
+                                              controller.visibleSchemas.length,
+                                          separatorBuilder: (_, __) =>
+                                              spaceH10,
+                                          itemBuilder: (context, i) {
+                                            final s =
+                                                controller.visibleSchemas[i];
                                   return Card(
                                     elevation: 0,
                                     color: AppPallete.cloudwhite,
@@ -260,8 +301,11 @@ class _ManagerSchemasPageState extends State<ManagerSchemasPage> {
                                       ),
                                     ),
                                   );
-                                },
-                              ),
+                                          },
+                                        ),
+                            ),
+                          ),
+                        ],
                       ),
           ),
         );
