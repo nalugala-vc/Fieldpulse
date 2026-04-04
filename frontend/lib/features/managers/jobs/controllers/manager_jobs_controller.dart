@@ -195,32 +195,88 @@ class ManagerJobsController extends BaseController {
   /// Backwards-compatible name for pull-to-refresh and after create.
   Future<void> loadJobsForSelectedDay() => reloadJobList();
 
-  void setJobListScope(JobListScope scope) {
+  /// Applies scope + anchor from the header period picker (day / range / month / year).
+  void applyJobPeriodSelection({
+    required JobListScope scope,
+    DateTime? anchorDay,
+    DateTime? from,
+    DateTime? to,
+  }) {
     jobListScope = scope;
-    unawaited(reloadJobList());
-  }
-
-  void applyDateRange(DateTime start, DateTime end) {
-    var a = _dateOnly(start);
-    var b = _dateOnly(end);
-    if (b.isBefore(a)) {
-      final t = a;
-      a = b;
-      b = t;
+    switch (scope) {
+      case JobListScope.day:
+        selectedDay = _dateOnly(anchorDay!);
+        break;
+      case JobListScope.range:
+        var a = _dateOnly(from!);
+        var b = _dateOnly(to!);
+        if (b.isBefore(a)) {
+          final t = a;
+          a = b;
+          b = t;
+        }
+        rangeStart = a;
+        rangeEnd = b;
+        selectedDay = b;
+        break;
+      case JobListScope.month:
+        final d = anchorDay!;
+        selectedDay = DateTime(d.year, d.month, 1);
+        break;
+      case JobListScope.year:
+        final d = anchorDay!;
+        selectedDay = DateTime(d.year, 1, 1);
+        break;
     }
-    rangeStart = a;
-    rangeEnd = b;
-    if (jobListScope == JobListScope.range) {
-      unawaited(reloadJobList());
-    } else {
-      update();
-    }
-  }
-
-  void onDaySelected(DateTime selected) {
-    selectedDay = _dateOnly(selected);
     unawaited(reloadJobList());
     unawaited(refreshJobMarkersForMonth(selectedDay));
+    update();
+  }
+
+  /// Top line under the jobs header (full date, range, month name, or year).
+  String jobsDateHeaderLine1(String locale) {
+    final fmtLong = DateFormat.yMMMMd(locale);
+    final fmtMed = DateFormat.yMMMd(locale);
+    final fmtMonth = DateFormat.yMMMM(locale);
+    switch (jobListScope) {
+      case JobListScope.day:
+        return fmtLong.format(_dateOnly(selectedDay));
+      case JobListScope.range:
+        return '${fmtMed.format(rangeStart)} – ${fmtMed.format(rangeEnd)}';
+      case JobListScope.month:
+        return fmtMonth.format(DateTime(selectedDay.year, selectedDay.month));
+      case JobListScope.year:
+        return '${selectedDay.year}';
+    }
+  }
+
+  /// Second line: contextual label (Today, weekday, Date range, etc.).
+  String jobsDateHeaderLine2(String locale) {
+    final d = _dateOnly(selectedDay);
+    final today = _dateOnly(DateTime.now());
+    switch (jobListScope) {
+      case JobListScope.day:
+        if (d == today) return 'Today';
+        return DateFormat.EEEE(locale).format(d);
+      case JobListScope.range:
+        return 'Date range';
+      case JobListScope.month:
+        final now = DateTime.now();
+        if (d.year == now.year && d.month == now.month) return 'This month';
+        return 'Month view';
+      case JobListScope.year:
+        if (d.year == today.year) return 'This year';
+        return 'Year view';
+    }
+  }
+
+  /// Tapping a day on the horizontal strip always switches to single-day view.
+  void onDaySelected(DateTime selected) {
+    selectedDay = _dateOnly(selected);
+    jobListScope = JobListScope.day;
+    unawaited(reloadJobList());
+    unawaited(refreshJobMarkersForMonth(selectedDay));
+    update();
   }
 
   void setStatusFilter(String? status) {

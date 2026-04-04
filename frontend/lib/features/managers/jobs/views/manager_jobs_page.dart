@@ -10,7 +10,7 @@ import 'package:fieldpulse/features/managers/jobs/views/create_job_sheet.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/job_list_card.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/job_search_bar.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_list_group_header.dart';
-import 'package:fieldpulse/features/managers/jobs/widgets/job_scope_selector.dart';
+import 'package:fieldpulse/features/managers/jobs/widgets/job_period_picker_sheet.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/job_status_filter_chips.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/jobs_calendar_header.dart';
 import 'package:flutter/material.dart';
@@ -26,6 +26,7 @@ class ManagerJobsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return GetBuilder<ManagerJobsController>(
       builder: (controller) {
+        final locale = Localizations.localeOf(context).toString();
         return Scaffold(
           backgroundColor: AppPallete.scaffoldBg,
           floatingActionButton: FloatingActionButton.extended(
@@ -63,15 +64,16 @@ class ManagerJobsPage extends StatelessWidget {
                   SliverToBoxAdapter(
                     child: JobsCalendarHeader(
                       selectedDay: controller.selectedDay,
+                      primaryLine: controller.jobsDateHeaderLine1(locale),
+                      secondaryLine: controller.jobsDateHeaderLine2(locale),
                       daysWithJobs: controller.daysWithJobs,
                       onDateSelected: controller.onDaySelected,
+                      onPrimaryLineTap: () =>
+                          JobPeriodPickerSheet.show(context, controller),
                       onNotificationsTap: () => context.push(
                         AppRoutePaths.managerNotifications,
                       ),
                     ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: JobScopeSelector(controller: controller),
                   ),
                   if (controller.listError != null)
                     SliverToBoxAdapter(

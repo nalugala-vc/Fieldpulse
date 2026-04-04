@@ -6,33 +6,35 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:heroicons/heroicons.dart';
 import 'package:intl/intl.dart';
 
-/// Long date (muted) + Today / weekday (prominent) above the horizontal
-/// date strip, powered by [easy_date_timeline](https://pub.dev/packages/easy_date_timeline).
+/// Date title (tappable to open period picker) + horizontal date strip.
 class JobsCalendarHeader extends StatelessWidget {
   const JobsCalendarHeader({
     super.key,
     required this.selectedDay,
+    required this.primaryLine,
+    required this.secondaryLine,
     required this.onDateSelected,
+    this.onPrimaryLineTap,
     this.daysWithJobs = const {},
     this.onNotificationsTap,
   });
 
   final DateTime selectedDay;
+  /// e.g. "April 4, 2026" or "Jan 5 – Mar 2, 2026" or "April 2026".
+  final String primaryLine;
+  /// e.g. "Today" or "Date range" or "This month".
+  final String secondaryLine;
   final ValueChanged<DateTime> onDateSelected;
+  final VoidCallback? onPrimaryLineTap;
   final Set<DateTime> daysWithJobs;
   final VoidCallback? onNotificationsTap;
 
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-  static bool _isSameCalendarDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
-
   @override
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).toString();
     final selected = _dateOnly(selectedDay);
-    final today = _dateOnly(DateTime.now());
-    final isToday = _isSameCalendarDay(selected, today);
 
     return Material(
       color: AppPallete.cloudwhite,
@@ -45,30 +47,62 @@ class JobsCalendarHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        DateFormat.yMMMMd(locale).format(selected),
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: AppPallete.greyColor,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: onPrimaryLineTap,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.only(
+                          top: 4,
+                          bottom: 4,
+                          right: 8,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    primaryLine,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppPallete.greyColor,
+                                    ),
+                                  ),
+                                  spaceH4,
+                                  Text(
+                                    secondaryLine,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppPallete.black,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (onPrimaryLineTap != null) ...[
+                              const SizedBox(width: 4),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Icon(
+                                  Icons.calendar_month_outlined,
+                                  size: 22,
+                                  color: AppPallete.cypress.withValues(
+                                    alpha: 0.75,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                      spaceH4,
-                      Text(
-                        isToday
-                            ? 'Today'
-                            : DateFormat.EEEE(locale).format(selected),
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppPallete.black,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
                 if (onNotificationsTap != null)
