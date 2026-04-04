@@ -2,9 +2,9 @@ import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
-import 'package:fieldpulse/features/managers/jobs/data/jobs_repository.dart';
+import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
+import 'package:fieldpulse/core/jobs/models/job_models.dart';
 import 'package:fieldpulse/features/managers/jobs/data/manager_catalog_repository.dart';
-import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
 import 'package:fieldpulse/features/managers/jobs/views/create_job_sheet.dart';
 import 'package:fieldpulse/features/managers/jobs/views/reassign_job_sheet.dart';
 import 'package:flutter/material.dart';
@@ -12,9 +12,16 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 class ManagerJobDetailScreen extends StatefulWidget {
-  const ManagerJobDetailScreen({super.key, required this.jobId});
+  const ManagerJobDetailScreen({
+    super.key,
+    required this.jobId,
+    this.technicianMode = false,
+  });
 
   final int jobId;
+
+  /// Hides edit / reassign / cancel actions (technician app shell).
+  final bool technicianMode;
 
   @override
   State<ManagerJobDetailScreen> createState() => _ManagerJobDetailScreenState();
@@ -157,6 +164,7 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
+            color: AppPallete.cypress,
             onPressed: _load,
           ),
         ],
@@ -285,6 +293,7 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
           Card(
             elevation: 0,
             color: AppPallete.cloudwhite,
+            surfaceTintColor: Colors.transparent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
               side: const BorderSide(color: AppPallete.fieldpulseGrey),
@@ -345,71 +354,75 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
           ],
           spaceH20,
         ],
-        spaceH12,
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: canReassign ? _reassign : null,
-                child: Text(
-                  'Reassign',
-                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
+        if (!widget.technicianMode) ...[
+          spaceH12,
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: canReassign ? _reassign : null,
+                  child: Text(
+                    'Reassign',
+                    style:
+                        GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
-            ),
-            spaceW12,
-            Expanded(
-              child: ElevatedButton(
-                onPressed: canEdit ? _edit : null,
+              spaceW12,
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: canEdit ? _edit : null,
+                  child: Text(
+                    'Edit',
+                    style:
+                        GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (canCancelJob) ...[
+            spaceH12,
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppPallete.error,
+                  side: const BorderSide(color: AppPallete.error),
+                ),
+                onPressed: _confirmCancelFromDetail,
                 child: Text(
-                  'Edit',
+                  'Cancel job',
                   style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
                 ),
               ),
             ),
           ],
-        ),
-        if (canCancelJob) ...[
-          spaceH12,
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppPallete.error,
-                side: const BorderSide(color: AppPallete.error),
-              ),
-              onPressed: _confirmCancelFromDetail,
-              child: Text(
-                'Cancel job',
-                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
+          if (!canEdit) ...[
+            spaceH8,
+            Text(
+              j.status == 'cancelled'
+                  ? 'Cancelled jobs cannot be edited.'
+                  : 'Only pending jobs can be edited. Jobs in progress or completed cannot be changed here.',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                color: AppPallete.greyColor,
+                height: 1.35,
               ),
             ),
-          ),
-        ],
-        if (!canEdit) ...[
-          spaceH8,
-          Text(
-            j.status == 'cancelled'
-                ? 'Cancelled jobs cannot be edited.'
-                : 'Only pending jobs can be edited. Jobs in progress or completed cannot be changed here.',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12,
-              color: AppPallete.greyColor,
-              height: 1.35,
+          ],
+          if (!canReassign) ...[
+            spaceH8,
+            Text(
+              j.status == 'cancelled'
+                  ? 'Cancelled jobs cannot be reassigned.'
+                  : 'Completed jobs cannot be reassigned.',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                color: AppPallete.greyColor,
+              ),
             ),
-          ),
-        ],
-        if (!canReassign) ...[
-          spaceH8,
-          Text(
-            j.status == 'cancelled'
-                ? 'Cancelled jobs cannot be reassigned.'
-                : 'Completed jobs cannot be reassigned.',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12,
-              color: AppPallete.greyColor,
-            ),
-          ),
+          ],
         ],
       ],
     );

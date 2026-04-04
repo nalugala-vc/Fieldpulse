@@ -2,16 +2,19 @@ import 'dart:async';
 
 import 'package:fieldpulse/core/controller/base_controller.dart';
 import 'package:fieldpulse/core/utils/failure/app_failure.dart';
-import 'package:fieldpulse/features/managers/jobs/data/jobs_repository.dart';
-import 'package:fieldpulse/features/managers/jobs/models/job_filter_option.dart';
-import 'package:fieldpulse/features/managers/jobs/models/job_list_group_header.dart';
-import 'package:fieldpulse/features/managers/jobs/models/job_list_scope.dart';
-import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
+import 'package:fieldpulse/core/jobs/contracts/job_filter_host.dart';
+import 'package:fieldpulse/core/jobs/contracts/job_list_period_selection_host.dart';
+import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
+import 'package:fieldpulse/core/jobs/models/job_filter_option.dart';
+import 'package:fieldpulse/core/jobs/models/job_list_group_header.dart';
+import 'package:fieldpulse/core/jobs/models/job_list_scope.dart';
+import 'package:fieldpulse/core/jobs/models/job_models.dart';
 import 'package:flutter/material.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:intl/intl.dart';
 
-class ManagerJobsController extends BaseController {
+class ManagerJobsController extends BaseController
+    implements JobListPeriodSelectionHost, JobFilterHost {
   ManagerJobsController({
     required JobsRepository jobsRepository,
   }) : _jobsRepository = jobsRepository;
@@ -158,8 +161,8 @@ class ManagerJobsController extends BaseController {
 
     if (jobListScope == JobListScope.day) {
       final startDay = _dateOnly(selectedDay);
-      final result = await _jobsRepository.listJobsForDate(
-        scheduledDateYyyyMmDd: DateFormat('yyyy-MM-dd').format(startDay),
+      final result = await _jobsRepository.listJobsForLocalCalendarDay(
+        dateOnlyLocal: startDay,
       );
       result.fold(
         (f) {

@@ -7,7 +7,7 @@ import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/managers/jobs/data/manager_catalog_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/models/technician_model.dart';
 import 'package:fieldpulse/features/managers/jobs/models/technician_overview_model.dart';
-import 'package:fieldpulse/features/managers/jobs/widgets/job_search_bar.dart';
+import 'package:fieldpulse/core/jobs/widgets/job_search_bar.dart';
 import 'package:fieldpulse/features/managers/team/widgets/edit_team_member_sheet.dart';
 import 'package:fieldpulse/features/managers/team/widgets/invite_team_member_sheet.dart';
 import 'package:flutter/material.dart';

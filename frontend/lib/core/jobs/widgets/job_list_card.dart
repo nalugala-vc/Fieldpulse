@@ -1,6 +1,6 @@
+import 'package:fieldpulse/core/jobs/models/job_models.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
-import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';

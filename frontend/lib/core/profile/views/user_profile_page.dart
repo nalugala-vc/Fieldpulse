@@ -1,28 +1,29 @@
+import 'package:fieldpulse/core/biometrics/biometric_unlock_service.dart';
 import 'package:fieldpulse/core/di/injection.dart';
+import 'package:fieldpulse/core/profile/widgets/change_password_sheet.dart';
+import 'package:fieldpulse/core/profile/widgets/edit_profile_sheet.dart';
 import 'package:fieldpulse/core/routes/app_routes.dart';
 import 'package:fieldpulse/core/session/session_store.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
-import 'package:fieldpulse/core/biometrics/biometric_unlock_service.dart';
 import 'package:fieldpulse/features/auth/repository/auth_repository.dart';
 import 'package:fieldpulse/features/auth/repository/user_profile_repository.dart';
-import 'package:fieldpulse/features/managers/profile/widgets/change_password_sheet.dart';
-import 'package:fieldpulse/features/managers/profile/widgets/edit_profile_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:heroicons/heroicons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-class ManagerProfilePage extends StatefulWidget {
-  const ManagerProfilePage({super.key});
+/// Account, security, and sign-out — shared by manager and technician apps via [core].
+class UserProfilePage extends StatefulWidget {
+  const UserProfilePage({super.key});
 
   @override
-  State<ManagerProfilePage> createState() => _ManagerProfilePageState();
+  State<UserProfilePage> createState() => _UserProfilePageState();
 }
 
-class _ManagerProfilePageState extends State<ManagerProfilePage> {
+class _UserProfilePageState extends State<UserProfilePage> {
   bool _bioLoading = false;
   bool? _bioAvailable;
 
@@ -99,8 +100,7 @@ class _ManagerProfilePageState extends State<ManagerProfilePage> {
   Widget build(BuildContext context) {
     final user = getIt<SessionStore>().currentUser;
     final bioRegistered = getIt.isRegistered<BiometricUnlockService>();
-    final bio =
-        bioRegistered ? getIt<BiometricUnlockService>() : null;
+    final bio = bioRegistered ? getIt<BiometricUnlockService>() : null;
     final display = user?.displayName ?? '—';
     final initial = display.isNotEmpty && display != '—'
         ? display[0].toUpperCase()

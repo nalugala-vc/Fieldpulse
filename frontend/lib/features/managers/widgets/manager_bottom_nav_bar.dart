@@ -1,5 +1,5 @@
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
-import 'package:fieldpulse/features/managers/widgets/manager_nav_item.dart';
+import 'package:fieldpulse/core/widgets/app_bottom_nav_item.dart';
 import 'package:flutter/material.dart';
 import 'package:heroicons/heroicons.dart';
 
@@ -35,28 +35,28 @@ class ManagerBottomNavBar extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                ManagerNavItem(
+                AppBottomNavItem(
                   index: 0,
                   selectedIndex: selectedIndex,
                   icon: HeroIcons.clipboardDocumentList,
                   label: 'Jobs',
                   onTap: () => onSelect(0),
                 ),
-                ManagerNavItem(
+                AppBottomNavItem(
                   index: 1,
                   selectedIndex: selectedIndex,
                   icon: HeroIcons.userGroup,
                   label: 'Team',
                   onTap: () => onSelect(1),
                 ),
-                ManagerNavItem(
+                AppBottomNavItem(
                   index: 2,
                   selectedIndex: selectedIndex,
                   icon: HeroIcons.rectangleStack,
                   label: 'Schemas',
                   onTap: () => onSelect(2),
                 ),
-                ManagerNavItem(
+                AppBottomNavItem(
                   index: 3,
                   selectedIndex: selectedIndex,
                   icon: HeroIcons.user,

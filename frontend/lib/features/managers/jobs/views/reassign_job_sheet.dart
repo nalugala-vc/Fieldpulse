@@ -1,7 +1,7 @@
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/theme/app_theme.dart';
-import 'package:fieldpulse/features/managers/jobs/data/jobs_repository.dart';
+import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/data/manager_catalog_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/models/technician_model.dart';
 import 'package:flutter/material.dart';

@@ -1,10 +1,10 @@
 import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/features/managers/jobs/controllers/manager_jobs_controller.dart';
-import 'package:fieldpulse/features/managers/jobs/data/jobs_repository.dart';
+import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
+import 'package:fieldpulse/core/profile/views/user_profile_page.dart';
 import 'package:fieldpulse/features/managers/schemas/controllers/manager_schemas_controller.dart';
 import 'package:fieldpulse/features/managers/schemas/data/checklist_schemas_repository.dart';
 import 'package:fieldpulse/features/managers/jobs/views/manager_jobs_page.dart';
-import 'package:fieldpulse/features/managers/profile/views/manager_profile_page.dart';
 import 'package:fieldpulse/features/managers/schemas/views/manager_schemas_page.dart';
 import 'package:fieldpulse/features/managers/team/views/manager_team_page.dart';
 import 'package:fieldpulse/features/managers/widgets/manager_bottom_nav_bar.dart';
@@ -34,7 +34,7 @@ class _ManagerMainNavigationState extends State<ManagerMainNavigation> {
         const ManagerJobsPage(),
         const ManagerTeamPage(),
         ManagerSchemasPage(schemasRepository: _schemasRepo),
-        const ManagerProfilePage(),
+        const UserProfilePage(),
       ];
 
   @override

@@ -35,7 +35,8 @@ class JobSearchBar extends StatelessWidget {
               color: AppPallete.greyColor,
             ),
           ),
-          prefixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 48, minHeight: 48),
           filled: true,
           fillColor: AppPallete.cloudwhite,
           contentPadding: const EdgeInsets.symmetric(vertical: 14),

@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:heroicons/heroicons.dart';
 
-class ManagerNavItem extends StatelessWidget {
-  const ManagerNavItem({
+/// Shared bottom-nav tab (manager / technician shells).
+class AppBottomNavItem extends StatelessWidget {
+  const AppBottomNavItem({
     super.key,
     required this.index,
     required this.selectedIndex,
@@ -49,7 +50,8 @@ class ManagerNavItem extends StatelessWidget {
               child: HeroIcon(
                 icon,
                 size: 22,
-                color: isSelected ? AppPallete.cloudwhite : AppPallete.greyColor,
+                color:
+                    isSelected ? AppPallete.cloudwhite : AppPallete.greyColor,
               ),
             ),
             spaceH4,

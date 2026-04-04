@@ -20,9 +20,7 @@ class JobsCalendarHeader extends StatelessWidget {
   });
 
   final DateTime selectedDay;
-  /// e.g. "April 4, 2026" or "Jan 5 – Mar 2, 2026" or "April 2026".
   final String primaryLine;
-  /// e.g. "Today" or "Date range" or "This month".
   final String secondaryLine;
   final ValueChanged<DateTime> onDateSelected;
   final VoidCallback? onPrimaryLineTap;

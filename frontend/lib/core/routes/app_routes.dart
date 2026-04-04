@@ -5,6 +5,7 @@ abstract final class AppRoutePaths {
   static const managerHome = '/home/manager';
   static const managerNotifications = '/home/manager/notifications';
   static const technicianHome = '/home/technician';
+  static const technicianNotifications = '/home/technician/notifications';
 }
 
 abstract final class AppRouteNames {
@@ -15,4 +16,6 @@ abstract final class AppRouteNames {
   static const managerSchemaNew = 'managerSchemaNew';
   static const managerSchemaEdit = 'managerSchemaEdit';
   static const technicianHome = 'technicianHome';
+  static const technicianJobDetail = 'technicianJobDetail';
+  static const technicianNotifications = 'technicianNotifications';
 }

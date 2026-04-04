@@ -1,6 +1,6 @@
 /// How the jobs list chooses which scheduled jobs to load from the API.
 enum JobListScope {
-  /// Single calendar day (uses [ManagerJobsController.selectedDay]).
+  /// Single calendar day (uses the list controller's [selectedDay]).
   day,
 
   /// Custom inclusive date range ([rangeStart]–[rangeEnd]).

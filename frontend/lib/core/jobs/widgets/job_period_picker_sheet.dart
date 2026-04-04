@@ -1,7 +1,7 @@
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/theme/app_theme.dart';
-import 'package:fieldpulse/features/managers/jobs/controllers/manager_jobs_controller.dart';
-import 'package:fieldpulse/features/managers/jobs/models/job_list_scope.dart';
+import 'package:fieldpulse/core/jobs/contracts/job_list_period_selection_host.dart';
+import 'package:fieldpulse/core/jobs/models/job_list_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -11,9 +11,9 @@ import 'package:table_calendar/table_calendar.dart';
 class JobPeriodPickerSheet extends StatefulWidget {
   const JobPeriodPickerSheet({super.key, required this.controller});
 
-  final ManagerJobsController controller;
+  final JobListPeriodSelectionHost controller;
 
-  static Future<void> show(BuildContext context, ManagerJobsController c) {
+  static Future<void> show(BuildContext context, JobListPeriodSelectionHost c) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -46,7 +46,7 @@ class _JobPeriodPickerSheetState extends State<JobPeriodPickerSheet> {
   late int _yearBlockStart;
   late int _selectedYear;
 
-  ManagerJobsController get _c => widget.controller;
+  JobListPeriodSelectionHost get _c => widget.controller;
 
   @override
   void initState() {

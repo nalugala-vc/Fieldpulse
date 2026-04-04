@@ -24,6 +24,7 @@ from apps.jobs.serializers import (
     JobUpdateSerializer,
 )
 from apps.users.permissions import (
+    CanAccessJobList,
     IsAssignedTechnicianForJob,
     IsManager,
     IsManagerOrAssignedTechnician,
@@ -48,12 +49,17 @@ def _job_detail_queryset():
 
 class JobListCreateView(ListCreateAPIView):
     """
-    GET — manager's jobs (cursor pagination, filters).
-    POST — create job (assigned_technician_id, checklist_schema_id required).
+    GET — managers: any filters; technicians: only if `assigned_technician_id`
+    (or `technician`) equals their user id. Cursor pagination.
+    POST — create job (manager only).
     """
 
-    permission_classes = [IsAuthenticated, IsManager]
     pagination_class = JobCursorPagination
+
+    def get_permissions(self):
+        if self.request.method == 'POST':
+            return [IsAuthenticated(), IsManager()]
+        return [IsAuthenticated(), CanAccessJobList()]
 
     def get_queryset(self):
         qs = (
@@ -84,12 +90,19 @@ class JobListCreateView(ListCreateAPIView):
                 qs = qs.filter(scheduled_start__date=parsed)
 
         scheduled_from = params.get('scheduled_from')
-        if scheduled_from:
-            qs = qs.filter(scheduled_start__gte=scheduled_from)
-
         scheduled_to = params.get('scheduled_to')
-        if scheduled_to:
-            qs = qs.filter(scheduled_start__lte=scheduled_to)
+        if scheduled_from and scheduled_to:
+            # Intersecting window: include jobs that touch this range (e.g. local
+            # calendar day) even if scheduled_start falls on the previous day.
+            qs = qs.filter(
+                scheduled_start__lte=scheduled_to,
+                scheduled_end__gte=scheduled_from,
+            )
+        else:
+            if scheduled_from:
+                qs = qs.filter(scheduled_start__gte=scheduled_from)
+            if scheduled_to:
+                qs = qs.filter(scheduled_start__lte=scheduled_to)
 
         return qs
 
@@ -108,9 +121,12 @@ class JobListCreateView(ListCreateAPIView):
 
 
 class JobDetailView(RetrieveUpdateAPIView):
-    """GET full detail (incl. checklist response). PUT/PATCH only while pending."""
+    """GET — manager or assigned technician. PUT/PATCH — manager only, pending only."""
 
-    permission_classes = [IsAuthenticated, IsManager]
+    def get_permissions(self):
+        if self.request.method in ('GET', 'HEAD', 'OPTIONS'):
+            return [IsAuthenticated(), IsManagerOrAssignedTechnician()]
+        return [IsAuthenticated(), IsManager()]
 
     def get_queryset(self):
         return _job_detail_queryset()
@@ -266,15 +282,17 @@ class JobAssignView(APIView):
         with transaction.atomic():
             job = get_object_or_404(Job.objects.select_for_update(), pk=pk)
 
-        if job.status in (Job.COMPLETED, Job.CANCELLED):
-            raise Conflict('Cannot reassign a completed or cancelled job.')
+            if job.status in (Job.COMPLETED, Job.CANCELLED):
+                raise Conflict('Cannot reassign a completed or cancelled job.')
 
             ser = JobAssignSerializer(data=request.data)
             ser.is_valid(raise_exception=True)
             tech = ser.validated_data['assigned_technician_id']
             job.assigned_technician = tech
             job.server_version += 1
-            job.save(update_fields=['assigned_technician', 'server_version', 'updated_at'])
+            job.save(
+                update_fields=['assigned_technician', 'server_version', 'updated_at'],
+            )
 
         job = _job_detail_queryset().get(pk=job.pk)
         return Response(JobDetailSerializer(job).data)

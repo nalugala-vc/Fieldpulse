@@ -3,7 +3,7 @@ import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/managers/jobs/models/checklist_schema_model.dart';
-import 'package:fieldpulse/features/managers/jobs/widgets/job_search_bar.dart';
+import 'package:fieldpulse/core/jobs/widgets/job_search_bar.dart';
 import 'package:fieldpulse/features/managers/schemas/controllers/manager_schemas_controller.dart';
 import 'package:fieldpulse/features/managers/schemas/data/checklist_schemas_repository.dart';
 import 'package:flutter/material.dart';

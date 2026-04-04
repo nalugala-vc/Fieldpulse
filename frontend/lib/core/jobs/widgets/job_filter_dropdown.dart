@@ -1,6 +1,6 @@
+import 'package:fieldpulse/core/jobs/contracts/job_filter_host.dart';
+import 'package:fieldpulse/core/jobs/models/job_filter_option.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
-import 'package:fieldpulse/features/managers/jobs/controllers/manager_jobs_controller.dart';
-import 'package:fieldpulse/features/managers/jobs/models/job_filter_option.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -8,7 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 class JobFilterDropdown extends StatelessWidget {
   const JobFilterDropdown({super.key, required this.controller});
 
-  final ManagerJobsController controller;
+  final JobFilterHost controller;
 
   void _openSheet(BuildContext context) {
     showModalBottomSheet<void>(
@@ -32,52 +32,53 @@ class JobFilterDropdown extends StatelessWidget {
                   children: [
                     Text(
                       'Filter jobs',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: AppPallete.cypress,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppPallete.cypress,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    c.showAllJobFilters
-                        ? 'All jobs are shown. Turn off All to filter by status or overdue.'
-                        : 'Show jobs that match any selected option.',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      color: AppPallete.greyColor,
-                      height: 1.35,
+                    const SizedBox(height: 6),
+                    Text(
+                      c.showAllJobFilters
+                          ? 'All jobs are shown. Turn off All to filter by status or overdue.'
+                          : 'Show jobs that match any selected option.',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        color: AppPallete.greyColor,
+                        height: 1.35,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  _SheetCheckboxTile(
-                    label: 'All',
-                    value: c.showAllJobFilters,
-                    onChanged: (v) {
-                      if (v == true) {
-                        c.setJobFiltersAll();
-                      } else {
-                        c.exitAllFiltersMode();
-                      }
-                      setModalState(() {});
-                    },
-                  ),
-                  const Divider(height: 24),
-                  for (final o in JobFilterOption.values)
+                    const SizedBox(height: 16),
                     _SheetCheckboxTile(
-                      label: o.label,
-                      value: !c.showAllJobFilters && c.activeJobFilters.contains(o),
-                      onChanged: c.showAllJobFilters
-                          ? null
-                          : (v) {
-                              if (v == true) {
-                                c.addJobFilter(o);
-                              } else {
-                                c.removeJobFilter(o);
-                              }
-                              setModalState(() {});
-                            },
+                      label: 'All',
+                      value: c.showAllJobFilters,
+                      onChanged: (v) {
+                        if (v == true) {
+                          c.setJobFiltersAll();
+                        } else {
+                          c.exitAllFiltersMode();
+                        }
+                        setModalState(() {});
+                      },
                     ),
+                    const Divider(height: 24),
+                    for (final o in JobFilterOption.values)
+                      _SheetCheckboxTile(
+                        label: o.label,
+                        value: !c.showAllJobFilters &&
+                            c.activeJobFilters.contains(o),
+                        onChanged: c.showAllJobFilters
+                            ? null
+                            : (v) {
+                                if (v == true) {
+                                  c.addJobFilter(o);
+                                } else {
+                                  c.removeJobFilter(o);
+                                }
+                                setModalState(() {});
+                              },
+                      ),
                     if (activeCount > 0) ...[
                       const SizedBox(height: 12),
                       Text(

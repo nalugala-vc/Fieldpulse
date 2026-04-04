@@ -235,7 +235,110 @@ class ManagerJobsAPITests(APITestCase):
             self.assertEqual(row['status'], Job.PENDING)
             self.assertEqual(row['assigned_technician_id'], self.tech_a.pk)
 
-    def test_technician_forbidden_on_jobs(self):
+    def test_technician_list_forbidden_without_own_filter(self):
         headers = self._auth_header(self.tech_a)
         res = self.client.get(self.job_list_url, **headers)
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_technician_list_forbidden_wrong_technician_id(self):
+        self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        headers = self._auth_header(self.tech_b)
+        res = self.client.get(
+            self.job_list_url,
+            {'assigned_technician_id': self.tech_a.pk},
+            **headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_technician_lists_own_jobs_when_filtered(self):
+        self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        headers = self._auth_header(self.tech_a)
+        res = self.client.get(
+            self.job_list_url,
+            {'assigned_technician_id': self.tech_a.pk},
+            **headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(res.data.get('results', [])), 1)
+        for row in res.data.get('results', []):
+            self.assertEqual(row['assigned_technician_id'], self.tech_a.pk)
+
+    def test_technician_cannot_create_job(self):
+        headers = self._auth_header(self.tech_a)
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_technician_can_get_detail_when_assigned(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        url = reverse('jobs:job-detail', kwargs={'pk': job_id})
+        headers = self._auth_header(self.tech_a)
+        res = self.client.get(url, **headers)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['customer_name'], 'Acme')
+
+    def test_technician_cannot_get_detail_when_not_assigned(self):
+        res = self.client.post(
+            self.job_list_url,
+            self._make_job(),
+            format='json',
+            **self.auth_headers,
+        )
+        job_id = res.data['id']
+        url = reverse('jobs:job-detail', kwargs={'pk': job_id})
+        headers = self._auth_header(self.tech_b)
+        res = self.client.get(url, **headers)
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_scheduled_from_to_uses_overlap_with_window(self):
+        """Jobs that touch [from, to] appear even if scheduled_start is before from."""
+        noon = timezone.now().replace(hour=12, minute=0, second=0, microsecond=0)
+        job_start = noon - timedelta(hours=4)
+        job_end = noon + timedelta(hours=2)
+        window_start = noon - timedelta(hours=1)
+        window_end = noon + timedelta(hours=1)
+
+        job = Job.objects.create(
+            customer_name='Overnight span',
+            customer_phone='',
+            address='1 St',
+            description='',
+            notes='',
+            scheduled_start=job_start,
+            scheduled_end=job_end,
+            status=Job.PENDING,
+            assigned_technician=self.tech_a,
+            checklist_schema=self.schema,
+        )
+
+        res = self.client.get(
+            self.job_list_url,
+            {
+                'scheduled_from': window_start.isoformat(),
+                'scheduled_to': window_end.isoformat(),
+            },
+            **self.auth_headers,
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        ids = [row['id'] for row in res.data.get('results', [])]
+        self.assertIn(job.pk, ids)

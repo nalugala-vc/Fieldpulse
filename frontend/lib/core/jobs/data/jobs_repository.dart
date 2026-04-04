@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:fieldpulse/core/api/authorized_http.dart';
 import 'package:fieldpulse/core/api/config.dart';
 import 'package:fieldpulse/core/api/endpoints.dart';
+import 'package:fieldpulse/core/jobs/models/job_models.dart';
 import 'package:fieldpulse/core/utils/failure/app_failure.dart';
-import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:injectable/injectable.dart';
 
@@ -30,53 +30,69 @@ class JobsRepository {
     return body['detail']?.toString() ?? 'Request failed';
   }
 
+  /// DRF often returns `detail`: "You do not have permission to perform this action."
+  /// That refers to the HTTP request below, not a named in-app "action".
+  String _requestFailedMessage(Uri uri, int statusCode, Map<String, dynamic>? body) {
+    final detail = body != null ? _err(body) : 'Request failed';
+    final q = uri.query.isEmpty ? '' : '?${uri.query}';
+    return '$detail\n($statusCode ${uri.path}$q)';
+  }
+
+  /// Jobs with [scheduled_start] on this **device-local** calendar day.
+  ///
+  /// Uses `scheduled_from` / `scheduled_to` as UTC instants. The old
+  /// `scheduled_date` + Django `__date` filter uses the server (UTC) calendar
+  /// day, which misses jobs when local midnight maps to a different UTC date.
+  Future<Either<AppFailure, List<JobSummary>>> listJobsForLocalCalendarDay({
+    required DateTime dateOnlyLocal,
+    String? status,
+    int? assignedTechnicianId,
+    int pageSize = 100,
+  }) {
+    final startLocal =
+        DateTime(dateOnlyLocal.year, dateOnlyLocal.month, dateOnlyLocal.day);
+    final endLocal = DateTime(
+      dateOnlyLocal.year,
+      dateOnlyLocal.month,
+      dateOnlyLocal.day,
+      23,
+      59,
+      59,
+      999,
+    );
+    return listJobsInRange(
+      scheduledFromIso: startLocal.toUtc().toIso8601String(),
+      scheduledToIso: endLocal.toUtc().toIso8601String(),
+      status: status,
+      assignedTechnicianId: assignedTechnicianId,
+      pageSize: pageSize,
+    );
+  }
+
+  /// Parses `yyyy-MM-dd` as a **local** calendar day, then uses
+  /// [listJobsForLocalCalendarDay].
   Future<Either<AppFailure, List<JobSummary>>> listJobsForDate({
     required String scheduledDateYyyyMmDd,
     String? status,
     int? assignedTechnicianId,
     int pageSize = 100,
   }) async {
-    try {
-      final out = <JobSummary>[];
-      Uri? nextUri = _uri(
-        Endpoints.jobs,
-        {
-          'scheduled_date': scheduledDateYyyyMmDd,
-          'page_size': '$pageSize',
-          if (status != null && status.isNotEmpty) 'status': status,
-          if (assignedTechnicianId != null)
-            'assigned_technician_id': '$assignedTechnicianId',
-        },
-      );
-
-      while (nextUri != null) {
-        final response = await _http.get(nextUri);
-        final body = jsonDecode(response.body);
-        if (response.statusCode != 200 || body is! Map<String, dynamic>) {
-          return Left(
-            AppFailure(
-              body is Map<String, dynamic>
-                  ? _err(body)
-                  : 'Failed to load jobs',
-            ),
-          );
-        }
-        final results = body['results'] as List<dynamic>? ?? [];
-        for (final row in results) {
-          if (row is Map<String, dynamic>) {
-            out.add(JobSummary.fromJson(row));
-          }
-        }
-        final next = body['next'];
-        if (next == null || (next is String && next.isEmpty)) {
-          break;
-        }
-        nextUri = Uri.parse(next as String);
-      }
-      return Right(out);
-    } catch (e) {
-      return Left(AppFailure(e.toString()));
+    final parts = scheduledDateYyyyMmDd.split('-');
+    if (parts.length != 3) {
+      return Left(AppFailure('Invalid scheduled date'));
     }
+    final y = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final d = int.tryParse(parts[2]);
+    if (y == null || m == null || d == null) {
+      return Left(AppFailure('Invalid scheduled date'));
+    }
+    return listJobsForLocalCalendarDay(
+      dateOnlyLocal: DateTime(y, m, d),
+      status: status,
+      assignedTechnicianId: assignedTechnicianId,
+      pageSize: pageSize,
+    );
   }
 
   Future<Either<AppFailure, List<JobSummary>>> listJobsInRange({
@@ -103,22 +119,25 @@ class JobsRepository {
       while (nextUri != null) {
         final response = await _http.get(nextUri);
         final body = jsonDecode(response.body);
-        if (response.statusCode != 200 || body is! Map<String, dynamic>) {
+        final decoded = body is Map<String, dynamic> ? body : null;
+        if (response.statusCode != 200 || decoded == null) {
           return Left(
             AppFailure(
-              body is Map<String, dynamic>
-                  ? _err(body)
-                  : 'Failed to load jobs',
+              _requestFailedMessage(
+                nextUri,
+                response.statusCode,
+                decoded,
+              ),
             ),
           );
         }
-        final results = body['results'] as List<dynamic>? ?? [];
+        final results = decoded['results'] as List<dynamic>? ?? [];
         for (final row in results) {
           if (row is Map<String, dynamic>) {
             out.add(JobSummary.fromJson(row));
           }
         }
-        final next = body['next'];
+        final next = decoded['next'];
         if (next == null || (next is String && next.isEmpty)) {
           break;
         }

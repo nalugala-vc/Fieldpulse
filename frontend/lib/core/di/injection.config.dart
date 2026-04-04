@@ -17,7 +17,6 @@ import 'package:shared_preferences/shared_preferences.dart' as _i460;
 
 import '../../features/auth/repository/auth_repository.dart' as _i871;
 import '../../features/auth/repository/user_profile_repository.dart' as _i894;
-import '../../features/managers/jobs/data/jobs_repository.dart' as _i407;
 import '../../features/managers/jobs/data/manager_catalog_repository.dart'
     as _i774;
 import '../../features/managers/schemas/data/checklist_schemas_repository.dart'
@@ -26,6 +25,7 @@ import '../api/api_headers_provider.dart' as _i175;
 import '../api/authorized_http.dart' as _i307;
 import '../biometrics/biometric_unlock_service.dart' as _i58;
 import '../database/app_database.dart' as _i982;
+import '../jobs/data/jobs_repository.dart' as _i1023;
 import '../network/connectivity_service.dart' as _i491;
 import '../routes/app_router.dart' as _i629;
 import '../session/session_store.dart' as _i973;
@@ -82,11 +82,11 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i666.SecureStorageService>(),
       ),
     );
+    gh.lazySingleton<_i1023.JobsRepository>(
+      () => _i1023.JobsRepository(gh<_i307.AuthorizedHttp>()),
+    );
     gh.lazySingleton<_i513.ChecklistSchemasRepository>(
       () => _i513.ChecklistSchemasRepository(gh<_i307.AuthorizedHttp>()),
-    );
-    gh.lazySingleton<_i407.JobsRepository>(
-      () => _i407.JobsRepository(gh<_i307.AuthorizedHttp>()),
     );
     gh.lazySingleton<_i774.ManagerCatalogRepository>(
       () => _i774.ManagerCatalogRepository(gh<_i307.AuthorizedHttp>()),

@@ -1,4 +1,4 @@
-/// Section title in the manager jobs list (status group or calendar date).
+/// Section title in a jobs list (status group or calendar date).
 class JobListGroupHeader {
   const JobListGroupHeader(this.label, {this.isDateSection = false});
 
