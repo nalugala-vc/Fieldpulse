@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from rest_framework import status
@@ -9,6 +10,7 @@ from rest_framework.views import APIView
 
 from apps.core.conflict import Conflict
 from apps.core.pagination import JobCursorPagination
+from apps.checklists.models import MediaUpload
 from apps.jobs.models import Job
 from apps.jobs.serializers import (
     JobAssignSerializer,
@@ -18,6 +20,22 @@ from apps.jobs.serializers import (
     JobUpdateSerializer,
 )
 from apps.users.permissions import IsManager
+
+
+def _job_detail_queryset():
+    return (
+        Job.objects.select_related(
+            'assigned_technician',
+            'checklist_schema',
+            'checklist_response',
+        )
+        .prefetch_related(
+            Prefetch(
+                'checklist_response__media_uploads',
+                queryset=MediaUpload.objects.order_by('field_key', 'id'),
+            ),
+        )
+    )
 
 
 class JobListCreateView(ListCreateAPIView):
@@ -76,13 +94,7 @@ class JobListCreateView(ListCreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         job = serializer.save()
-        detail = JobDetailSerializer(
-            Job.objects.select_related(
-                'assigned_technician',
-                'checklist_schema',
-                'checklist_response',
-            ).get(pk=job.pk)
-        )
+        detail = JobDetailSerializer(_job_detail_queryset().get(pk=job.pk))
         headers = self.get_success_headers(detail.data)
         return Response(detail.data, status=status.HTTP_201_CREATED, headers=headers)
 
@@ -91,13 +103,9 @@ class JobDetailView(RetrieveUpdateAPIView):
     """GET full detail (incl. checklist response). PUT/PATCH only while pending."""
 
     permission_classes = [IsAuthenticated, IsManager]
-    queryset = (
-        Job.objects.select_related(
-            'assigned_technician',
-            'checklist_schema',
-            'checklist_response',
-        ).all()
-    )
+
+    def get_queryset(self):
+        return _job_detail_queryset()
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
@@ -113,13 +121,7 @@ class JobDetailView(RetrieveUpdateAPIView):
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
         job.refresh_from_db()
-        job = (
-            Job.objects.select_related(
-                'assigned_technician',
-                'checklist_schema',
-                'checklist_response',
-            ).get(pk=job.pk)
-        )
+        job = _job_detail_queryset().get(pk=job.pk)
         return Response(JobDetailSerializer(job).data)
 
     def perform_update(self, serializer):
@@ -148,11 +150,5 @@ class JobAssignView(APIView):
             job.server_version += 1
             job.save(update_fields=['assigned_technician', 'server_version', 'updated_at'])
 
-        job = (
-            Job.objects.select_related(
-                'assigned_technician',
-                'checklist_schema',
-                'checklist_response',
-            ).get(pk=job.pk)
-        )
+        job = _job_detail_queryset().get(pk=job.pk)
         return Response(JobDetailSerializer(job).data)

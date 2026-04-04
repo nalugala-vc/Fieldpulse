@@ -5,8 +5,13 @@ import 'package:fieldpulse/features/managers/jobs/data/manager_catalog_repositor
 import 'package:fieldpulse/features/managers/jobs/models/checklist_schema_model.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
 import 'package:fieldpulse/features/managers/jobs/models/technician_model.dart';
+import 'package:fieldpulse/features/managers/jobs/widgets/address_location_picker_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+import 'package:intl_phone_field/intl_phone_field.dart';
+import 'package:intl_phone_field/phone_number.dart';
+import 'package:phone_numbers_parser/phone_numbers_parser.dart' as pnp;
 
 class CreateJobSheet extends StatefulWidget {
   const CreateJobSheet({
@@ -27,10 +32,11 @@ class CreateJobSheet extends StatefulWidget {
 class _CreateJobSheetState extends State<CreateJobSheet> {
   final _formKey = GlobalKey<FormState>();
   final _customerName = TextEditingController();
-  final _customerPhone = TextEditingController();
   final _address = TextEditingController();
   final _description = TextEditingController();
   final _notes = TextEditingController();
+  final _scheduleStartDisplay = TextEditingController();
+  final _scheduleEndDisplay = TextEditingController();
 
   List<TechnicianModel> _techs = [];
   List<ChecklistSchemaModel> _schemas = [];
@@ -42,10 +48,36 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
   bool _saving = false;
   String? _loadError;
 
+  double? _addressLat;
+  double? _addressLng;
+
+  String _phoneCountryIso = 'US';
+  String _phoneNationalDigits = '';
+  String _phoneComplete = '';
+  int _phoneFieldKey = 0;
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  void _initPhoneFromStored(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) {
+      _phoneNationalDigits = '';
+      _phoneComplete = '';
+      return;
+    }
+    try {
+      final p = pnp.PhoneNumber.parse(s);
+      _phoneCountryIso = p.isoCode.name;
+      _phoneNationalDigits = p.nsn;
+      _phoneComplete = p.international;
+    } catch (_) {
+      _phoneNationalDigits = s;
+      _phoneComplete = s;
+    }
   }
 
   Future<void> _load() async {
@@ -66,8 +98,11 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
       if (edit != null) {
         final j = edit.summary;
         _customerName.text = j.customerName;
-        _customerPhone.text = j.customerPhone;
+        _initPhoneFromStored(j.customerPhone);
+        _phoneFieldKey++;
         _address.text = j.address;
+        _addressLat = j.latitude;
+        _addressLng = j.longitude;
         _description.text = j.description;
         _notes.text = j.notes;
         _start = j.scheduledStart.toLocal();
@@ -78,10 +113,44 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
             j.checklistSchemaId ??
             (_schemas.isNotEmpty ? _schemas.first.id : null);
       } else {
+        _initPhoneFromStored('');
         if (_techs.isNotEmpty) _techId = _techs.first.id;
         if (_schemas.isNotEmpty) _schemaId = _schemas.first.id;
       }
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncScheduleDisplayControllers();
+    });
+  }
+
+  void _syncScheduleDisplayControllers() {
+    if (!mounted) return;
+    final loc = Localizations.localeOf(context).toString();
+    final fmt = DateFormat.yMMMEd(loc).add_jm();
+    _scheduleStartDisplay.text = fmt.format(_start);
+    _scheduleEndDisplay.text = fmt.format(_end);
+  }
+
+  InputDecoration _scheduleDecoration(String label) {
+    final base = Theme.of(context).inputDecorationTheme;
+    return InputDecoration(
+      labelText: label,
+      filled: base.filled,
+      fillColor: base.fillColor,
+      contentPadding: base.contentPadding,
+      labelStyle: base.labelStyle,
+      floatingLabelStyle: base.floatingLabelStyle,
+      border: base.border,
+      enabledBorder: base.enabledBorder,
+      focusedBorder: base.focusedBorder,
+      errorBorder: base.errorBorder,
+      focusedErrorBorder: base.focusedErrorBorder,
+      suffixIcon: const Icon(
+        Icons.calendar_today_outlined,
+        color: AppPallete.cypress,
+        size: 20,
+      ),
+    );
   }
 
   Future<void> _pickStart() async {
@@ -102,6 +171,7 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
       if (!_end.isAfter(_start)) {
         _end = _start.add(const Duration(hours: 2));
       }
+      _syncScheduleDisplayControllers();
     });
   }
 
@@ -120,7 +190,24 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
     if (time == null || !mounted) return;
     setState(() {
       _end = DateTime(d.year, d.month, d.day, time.hour, time.minute);
+      _syncScheduleDisplayControllers();
     });
+  }
+
+  Future<void> _openLocationPicker() async {
+    final r = await AddressLocationPickerSheet.show(
+      context,
+      initialQuery: _address.text.trim().isEmpty ? null : _address.text.trim(),
+      initialLatitude: _addressLat,
+      initialLongitude: _addressLng,
+    );
+    if (r != null && mounted) {
+      setState(() {
+        _address.text = r.displayName;
+        _addressLat = r.latitude;
+        _addressLng = r.longitude;
+      });
+    }
   }
 
   Future<void> _submit() async {
@@ -132,9 +219,9 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
       return;
     }
     setState(() => _saving = true);
-    final payload = {
+    final payload = <String, dynamic>{
       'customer_name': _customerName.text.trim(),
-      'customer_phone': _customerPhone.text.trim(),
+      'customer_phone': _phoneComplete.trim(),
       'address': _address.text.trim(),
       'description': _description.text.trim(),
       'notes': _notes.text.trim(),
@@ -143,6 +230,12 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
       'assigned_technician_id': _techId,
       'checklist_schema_id': _schemaId,
     };
+    if (_addressLat != null) {
+      payload['latitude'] = _addressLat;
+    }
+    if (_addressLng != null) {
+      payload['longitude'] = _addressLng;
+    }
     final edit = widget.initialForEdit;
     final res = edit == null
         ? await widget.jobsRepository.createJob(payload)
@@ -160,16 +253,18 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
   @override
   void dispose() {
     _customerName.dispose();
-    _customerPhone.dispose();
     _address.dispose();
     _description.dispose();
     _notes.dispose();
+    _scheduleStartDisplay.dispose();
+    _scheduleEndDisplay.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final inputTheme = Theme.of(context).inputDecorationTheme;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: SingleChildScrollView(
@@ -199,6 +294,19 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
                   color: AppPallete.cypress,
                 ),
               ),
+              if (widget.initialForEdit == null) ...[
+                spaceH8,
+                Text(
+                  'Create work and assign technician.',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    height: 1.35,
+                    fontWeight: FontWeight.w400,
+                    color: AppPallete.greyColor,
+                  ),
+                ),
+                spaceH20,
+              ],
               spaceH16,
               if (_loading)
                 const Padding(
@@ -213,117 +321,193 @@ class _CreateJobSheetState extends State<CreateJobSheet> {
                   style: GoogleFonts.plusJakartaSans(color: AppPallete.error),
                 )
               else ...[
-                DropdownButtonFormField<int>(
-                  value: _techId,
-                  decoration: const InputDecoration(labelText: 'Technician'),
-                  items: _techs
-                      .map(
-                        (e) => DropdownMenuItem(
-                          value: e.id,
-                          child: Text(e.displayName),
+                Theme(
+                  data: Theme.of(context).copyWith(
+                    inputDecorationTheme:
+                        Theme.of(context).inputDecorationTheme.copyWith(
+                              labelStyle: GoogleFonts.plusJakartaSans(
+                                color: AppPallete.greyColor,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              floatingLabelStyle: GoogleFonts.plusJakartaSans(
+                                color: AppPallete.greyColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<int>(
+                        value: _techId,
+                        decoration: const InputDecoration(labelText: 'Technician'),
+                        items: _techs
+                            .map(
+                              (e) => DropdownMenuItem(
+                                value: e.id,
+                                child: Text(e.displayName),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) => setState(() => _techId = v),
+                      ),
+                      spaceH12,
+                      DropdownButtonFormField<int>(
+                        value: _schemaId,
+                        decoration:
+                            const InputDecoration(labelText: 'Checklist schema'),
+                        items: _schemas
+                            .map(
+                              (e) => DropdownMenuItem(
+                                value: e.id,
+                                child: Text(e.label),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) => setState(() => _schemaId = v),
+                      ),
+                      spaceH12,
+                      TextFormField(
+                        controller: _customerName,
+                        decoration:
+                            const InputDecoration(labelText: 'Customer name'),
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      ),
+                      spaceH12,
+                      IntlPhoneField(
+                        key: ValueKey(_phoneFieldKey),
+                        initialCountryCode: _phoneCountryIso,
+                        initialValue: _phoneNationalDigits,
+                        decoration: InputDecoration(
+                          labelText: 'Customer phone',
+                          hintText: 'Phone number',
+                          filled: inputTheme.filled,
+                          fillColor: inputTheme.fillColor,
+                          contentPadding: inputTheme.contentPadding,
+                          labelStyle: inputTheme.labelStyle,
+                          floatingLabelStyle: inputTheme.floatingLabelStyle,
+                          border: inputTheme.border,
+                          enabledBorder: inputTheme.enabledBorder,
+                          focusedBorder: inputTheme.focusedBorder,
+                          errorBorder: inputTheme.errorBorder,
+                          focusedErrorBorder: inputTheme.focusedErrorBorder,
                         ),
-                      )
-                      .toList(),
-                  onChanged: (v) => setState(() => _techId = v),
-                ),
-                spaceH12,
-                DropdownButtonFormField<int>(
-                  value: _schemaId,
-                  decoration: const InputDecoration(labelText: 'Checklist schema'),
-                  items: _schemas
-                      .map(
-                        (e) => DropdownMenuItem(
-                          value: e.id,
-                          child: Text(e.label),
+                        dropdownTextStyle: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          color: AppPallete.cypress,
+                          fontWeight: FontWeight.w600,
                         ),
-                      )
-                      .toList(),
-                  onChanged: (v) => setState(() => _schemaId = v),
-                ),
-                spaceH12,
-                TextFormField(
-                  controller: _customerName,
-                  decoration: const InputDecoration(labelText: 'Customer name'),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Required' : null,
-                ),
-                spaceH12,
-                TextFormField(
-                  controller: _customerPhone,
-                  decoration: const InputDecoration(labelText: 'Customer phone'),
-                ),
-                spaceH12,
-                TextFormField(
-                  controller: _address,
-                  decoration: const InputDecoration(labelText: 'Address'),
-                  maxLines: 2,
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Required' : null,
-                ),
-                spaceH12,
-                TextFormField(
-                  controller: _description,
-                  decoration: const InputDecoration(labelText: 'Description'),
-                  maxLines: 2,
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Required' : null,
-                ),
-                spaceH12,
-                TextFormField(
-                  controller: _notes,
-                  decoration: const InputDecoration(labelText: 'Notes'),
-                  maxLines: 2,
-                ),
-                spaceH12,
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    'Start',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w600,
-                      color: AppPallete.cypress,
-                    ),
-                  ),
-                  subtitle: Text(_start.toLocal().toString()),
-                  trailing: const Icon(Icons.schedule, color: AppPallete.cypress),
-                  onTap: _pickStart,
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    'End',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w600,
-                      color: AppPallete.cypress,
-                    ),
-                  ),
-                  subtitle: Text(_end.toLocal().toString()),
-                  trailing: const Icon(Icons.schedule, color: AppPallete.cypress),
-                  onTap: _pickEnd,
-                ),
-                spaceH20,
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 50),
-                  ),
-                  onPressed: _saving ? null : _submit,
-                  child: _saving
-                      ? const SizedBox(
-                          height: 22,
-                          width: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppPallete.cloudwhite,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 15,
+                          color: AppPallete.black,
+                        ),
+                        flagsButtonPadding: const EdgeInsets.only(left: 8),
+                        showDropdownIcon: true,
+                        dropdownIcon: const Icon(
+                          Icons.arrow_drop_down,
+                          color: AppPallete.cypress,
+                        ),
+                        disableLengthCheck: false,
+                        invalidNumberMessage: 'Invalid phone number',
+                        onChanged: (PhoneNumber phone) {
+                          _phoneComplete = phone.completeNumber;
+                        },
+                      ),
+                      spaceH12,
+                      TextFormField(
+                        controller: _address,
+                        readOnly: true,
+                        onTap: _openLocationPicker,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          labelText: 'Job location',
+                          hintText: 'Tap to search address',
+                          filled: inputTheme.filled,
+                          fillColor: inputTheme.fillColor,
+                          contentPadding: inputTheme.contentPadding,
+                          labelStyle: inputTheme.labelStyle,
+                          floatingLabelStyle: inputTheme.floatingLabelStyle,
+                          border: inputTheme.border,
+                          enabledBorder: inputTheme.enabledBorder,
+                          focusedBorder: inputTheme.focusedBorder,
+                          suffixIcon: const Icon(
+                            Icons.location_on_outlined,
+                            color: AppPallete.cypress,
                           ),
-                        )
-                      : Text(
-                          widget.initialForEdit == null
-                              ? 'Create job'
-                              : 'Save changes',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontWeight: FontWeight.w600,
-                          ),
                         ),
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Pick a location' : null,
+                      ),
+                      spaceH12,
+                      TextFormField(
+                        controller: _description,
+                        decoration: const InputDecoration(labelText: 'Description'),
+                        maxLines: 2,
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      ),
+                      spaceH12,
+                      TextFormField(
+                        controller: _notes,
+                        decoration: const InputDecoration(labelText: 'Notes'),
+                        maxLines: 2,
+                      ),
+                      spaceH12,
+                      TextFormField(
+                        controller: _scheduleStartDisplay,
+                        readOnly: true,
+                        onTap: () {
+                          FocusScope.of(context).unfocus();
+                          _pickStart();
+                        },
+                        decoration: _scheduleDecoration('Start'),
+                      ),
+                      spaceH12,
+                      TextFormField(
+                        controller: _scheduleEndDisplay,
+                        readOnly: true,
+                        onTap: () {
+                          FocusScope.of(context).unfocus();
+                          _pickEnd();
+                        },
+                        decoration: _scheduleDecoration('End'),
+                      ),
+                      spaceH20,
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 50),
+                          backgroundColor: AppPallete.softjade,
+                          foregroundColor: AppPallete.cypress,
+                          disabledBackgroundColor:
+                              AppPallete.softjade.withValues(alpha: 0.5),
+                          disabledForegroundColor:
+                              AppPallete.cypress.withValues(alpha: 0.5),
+                        ),
+                        onPressed: _saving ? null : _submit,
+                        child: _saving
+                            ? const SizedBox(
+                                height: 22,
+                                width: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppPallete.cypress,
+                                ),
+                              )
+                            : Text(
+                                widget.initialForEdit == null
+                                    ? 'Create job'
+                                    : 'Save changes',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppPallete.cypress,
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ],

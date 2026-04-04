@@ -1,23 +1,18 @@
 import 'dart:convert';
 
-import 'package:fieldpulse/core/api/api_headers_provider.dart';
+import 'package:fieldpulse/core/api/authorized_http.dart';
 import 'package:fieldpulse/core/api/config.dart';
 import 'package:fieldpulse/core/api/endpoints.dart';
-import 'package:fieldpulse/core/network/connectivity_service.dart';
 import 'package:fieldpulse/core/utils/failure/app_failure.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:http/http.dart' as http;
 import 'package:injectable/injectable.dart';
 
-/// Manager job API. Uses [get_it] + [ApiHeadersProvider] (Bearer token from
-/// secure storage) and checks [ConnectivityService] before network calls.
 @lazySingleton
 class JobsRepository {
-  JobsRepository(this._headers, this._connectivity);
+  JobsRepository(this._http);
 
-  final ApiHeadersProvider _headers;
-  final ConnectivityService _connectivity;
+  final AuthorizedHttp _http;
 
   Uri _uri(String path, [Map<String, String>? query]) {
     final base = Uri.parse('${AppConfigs.appBaseUrl}$path');
@@ -38,13 +33,10 @@ class JobsRepository {
   Future<Either<AppFailure, List<JobSummary>>> listJobsForDate({
     required String scheduledDateYyyyMmDd,
     String? status,
+    int? assignedTechnicianId,
     int pageSize = 100,
   }) async {
-    if (!await _connectivity.hasConnection) {
-      return Left(AppFailure('No internet connection.'));
-    }
     try {
-      final headers = await _headers.authorizedHeaders();
       final out = <JobSummary>[];
       Uri? nextUri = _uri(
         Endpoints.jobs,
@@ -52,13 +44,13 @@ class JobsRepository {
           'scheduled_date': scheduledDateYyyyMmDd,
           'page_size': '$pageSize',
           if (status != null && status.isNotEmpty) 'status': status,
+          if (assignedTechnicianId != null)
+            'assigned_technician_id': '$assignedTechnicianId',
         },
       );
 
       while (nextUri != null) {
-        final response = await http
-            .get(nextUri, headers: headers)
-            .timeout(Duration(seconds: AppConfigs.timeoutDuration));
+        final response = await _http.get(nextUri);
         final body = jsonDecode(response.body);
         if (response.statusCode != 200 || body is! Map<String, dynamic>) {
           return Left(
@@ -87,18 +79,14 @@ class JobsRepository {
     }
   }
 
-  /// Jobs with `scheduled_start` in `[fromInclusive, toInclusive]` (ISO strings for API).
   Future<Either<AppFailure, List<JobSummary>>> listJobsInRange({
     required String scheduledFromIso,
     required String scheduledToIso,
     String? status,
+    int? assignedTechnicianId,
     int pageSize = 100,
   }) async {
-    if (!await _connectivity.hasConnection) {
-      return Left(AppFailure('No internet connection.'));
-    }
     try {
-      final headers = await _headers.authorizedHeaders();
       final out = <JobSummary>[];
       Uri? nextUri = _uri(
         Endpoints.jobs,
@@ -107,13 +95,13 @@ class JobsRepository {
           'scheduled_to': scheduledToIso,
           'page_size': '$pageSize',
           if (status != null && status.isNotEmpty) 'status': status,
+          if (assignedTechnicianId != null)
+            'assigned_technician_id': '$assignedTechnicianId',
         },
       );
 
       while (nextUri != null) {
-        final response = await http
-            .get(nextUri, headers: headers)
-            .timeout(Duration(seconds: AppConfigs.timeoutDuration));
+        final response = await _http.get(nextUri);
         final body = jsonDecode(response.body);
         if (response.statusCode != 200 || body is! Map<String, dynamic>) {
           return Left(
@@ -143,16 +131,8 @@ class JobsRepository {
   }
 
   Future<Either<AppFailure, JobDetail>> getJob(int id) async {
-    if (!await _connectivity.hasConnection) {
-      return Left(AppFailure('No internet connection.'));
-    }
     try {
-      final response = await http
-          .get(
-            _uri(Endpoints.jobDetail(id)),
-            headers: await _headers.authorizedHeaders(),
-          )
-          .timeout(Duration(seconds: AppConfigs.timeoutDuration));
+      final response = await _http.get(_uri(Endpoints.jobDetail(id)));
       final body = jsonDecode(response.body);
       if (response.statusCode != 200 || body is! Map<String, dynamic>) {
         return Left(
@@ -170,17 +150,11 @@ class JobsRepository {
   Future<Either<AppFailure, JobDetail>> createJob(
     Map<String, dynamic> payload,
   ) async {
-    if (!await _connectivity.hasConnection) {
-      return Left(AppFailure('No internet connection.'));
-    }
     try {
-      final response = await http
-          .post(
-            _uri(Endpoints.jobs),
-            headers: await _headers.authorizedHeaders(),
-            body: jsonEncode(payload),
-          )
-          .timeout(Duration(seconds: AppConfigs.timeoutDuration));
+      final response = await _http.post(
+        _uri(Endpoints.jobs),
+        body: jsonEncode(payload),
+      );
       final body = jsonDecode(response.body);
       if (response.statusCode != 201 && response.statusCode != 200) {
         return Left(
@@ -202,17 +176,11 @@ class JobsRepository {
     int id,
     Map<String, dynamic> payload,
   ) async {
-    if (!await _connectivity.hasConnection) {
-      return Left(AppFailure('No internet connection.'));
-    }
     try {
-      final response = await http
-          .put(
-            _uri(Endpoints.jobDetail(id)),
-            headers: await _headers.authorizedHeaders(),
-            body: jsonEncode(payload),
-          )
-          .timeout(Duration(seconds: AppConfigs.timeoutDuration));
+      final response = await _http.put(
+        _uri(Endpoints.jobDetail(id)),
+        body: jsonEncode(payload),
+      );
       final body = jsonDecode(response.body);
       if (response.statusCode != 200) {
         return Left(
@@ -234,17 +202,11 @@ class JobsRepository {
     int id,
     int technicianId,
   ) async {
-    if (!await _connectivity.hasConnection) {
-      return Left(AppFailure('No internet connection.'));
-    }
     try {
-      final response = await http
-          .post(
-            _uri(Endpoints.jobAssign(id)),
-            headers: await _headers.authorizedHeaders(),
-            body: jsonEncode({'assigned_technician_id': technicianId}),
-          )
-          .timeout(Duration(seconds: AppConfigs.timeoutDuration));
+      final response = await _http.post(
+        _uri(Endpoints.jobAssign(id)),
+        body: jsonEncode({'assigned_technician_id': technicianId}),
+      );
       final body = jsonDecode(response.body);
       if (response.statusCode != 200) {
         return Left(

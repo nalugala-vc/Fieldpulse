@@ -4,6 +4,8 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.jobs.models import Job
+from apps.checklists.models import ChecklistSchema
 from apps.users.roles import MANAGER_GROUP, TECHNICIAN_GROUP
 
 
@@ -46,3 +48,38 @@ class TechniciansListAPITests(APITestCase):
     def test_technician_forbidden(self):
         res = self.client.get(self.url, **self.tech_headers)
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_manager_technician_overview_counts(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        schema = ChecklistSchema.objects.create(job_type='svc', version=1, fields=[])
+        start = timezone.now()
+        Job.objects.create(
+            customer_name='A',
+            address='1 St',
+            description='d',
+            scheduled_start=start,
+            scheduled_end=start + timedelta(hours=1),
+            status=Job.PENDING,
+            assigned_technician=self.tech,
+            checklist_schema=schema,
+        )
+        Job.objects.create(
+            customer_name='B',
+            address='2 St',
+            description='d',
+            scheduled_start=start + timedelta(days=1),
+            scheduled_end=start + timedelta(days=1, hours=1),
+            status=Job.COMPLETED,
+            assigned_technician=self.tech,
+            checklist_schema=schema,
+        )
+        url = reverse('users:technician-overview')
+        res = self.client.get(url, **self.manager_headers)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        row = next(r for r in res.data if r['email'] == 'tech@example.com')
+        self.assertEqual(row['pending_job_count'], 1)
+        self.assertEqual(row['completed_job_count'], 1)
+        self.assertEqual(row['in_progress_job_count'], 0)

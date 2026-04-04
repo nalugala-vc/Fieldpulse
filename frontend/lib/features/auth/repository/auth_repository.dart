@@ -4,7 +4,6 @@ import 'package:fieldpulse/core/api/api_headers_provider.dart';
 import 'package:fieldpulse/core/api/config.dart';
 import 'package:fieldpulse/core/api/endpoints.dart';
 import 'package:fieldpulse/core/api/token_keys.dart';
-import 'package:fieldpulse/core/network/connectivity_service.dart';
 import 'package:fieldpulse/core/session/session_store.dart';
 import 'package:fieldpulse/core/storage/secure_storage_service.dart';
 import 'package:fieldpulse/core/utils/failure/app_failure.dart';
@@ -21,13 +20,11 @@ class AuthRepository {
   AuthRepository(
     this._headers,
     this._secure,
-    this._connectivity,
     this._sessionStore,
   );
 
   final ApiHeadersProvider _headers;
   final SecureStorageService _secure;
-  final ConnectivityService _connectivity;
   final SessionStore _sessionStore;
 
   Uri _uri(String path) => Uri.parse('${AppConfigs.appBaseUrl}$path');
@@ -51,10 +48,6 @@ class AuthRepository {
     required String email,
     required String password,
   }) async {
-    if (!await _connectivity.hasConnection) {
-      return Left(AppFailure('No internet connection.'));
-    }
-
     final body = jsonEncode({
       'email': email.trim().toLowerCase(),
       'password': password,
@@ -105,9 +98,6 @@ class AuthRepository {
 
   // ==================== REFRESH TOKEN ====================
   Future<Either<AppFailure, String>> refreshAccessToken() async {
-    if (!await _connectivity.hasConnection) {
-      return Left(AppFailure('No internet connection.'));
-    }
     final refresh = await _secure.read(TokenKeys.refresh);
     if (refresh == null || refresh.isEmpty) {
       return Left(AppFailure('No refresh token.'));

@@ -33,7 +33,9 @@ class _ManagerMainNavigationState extends State<ManagerMainNavigation> {
     super.initState();
     _index = widget.initialTab.clamp(0, _pages.length - 1);
     Get.put(
-      ManagerJobsController(jobsRepository: getIt<JobsRepository>()),
+      ManagerJobsController(
+        jobsRepository: getIt<JobsRepository>(),
+      ),
       permanent: false,
     );
   }

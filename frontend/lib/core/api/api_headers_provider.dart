@@ -16,7 +16,8 @@ class ApiHeadersProvider {
   Map<String, String> jsonHeaders() => Map<String, String>.from(_json);
 
   Future<Map<String, String>> authorizedHeaders() async {
-    final token = await _secure.read(TokenKeys.access);
+    final raw = await _secure.read(TokenKeys.access);
+    final token = raw?.trim();
     final headers = jsonHeaders();
     if (token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';

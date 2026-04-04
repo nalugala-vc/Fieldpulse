@@ -18,7 +18,7 @@ class JobStatusFilterChips extends StatelessWidget {
     {'label': 'All', 'value': null},
     {'label': 'Pending', 'value': 'pending'},
     {'label': 'In progress', 'value': 'in_progress'},
-    {'label': 'Done', 'value': 'completed'},
+    {'label': 'Completed', 'value': 'completed'},
   ];
 
   @override

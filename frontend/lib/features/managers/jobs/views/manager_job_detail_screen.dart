@@ -54,7 +54,7 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
 
   Future<void> _edit() async {
     final d = _detail;
-    if (d == null) return;
+    if (d == null || d.summary.status != 'pending') return;
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -73,6 +73,8 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
   }
 
   Future<void> _reassign() async {
+    final d = _detail;
+    if (d == null || d.summary.status == 'completed') return;
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -106,22 +108,25 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
           ),
         ],
       ),
-      body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppPallete.cypress),
-            )
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.plusJakartaSans(color: AppPallete.error),
+      body: SafeArea(
+        top: false,
+        child: _loading
+            ? const Center(
+                child: CircularProgressIndicator(color: AppPallete.cypress),
+              )
+            : _error != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.plusJakartaSans(color: AppPallete.error),
+                      ),
                     ),
-                  ),
-                )
-              : _buildBody(context),
+                  )
+                : _buildBody(context),
+      ),
     );
   }
 
@@ -129,10 +134,34 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
     final d = _detail!;
     final j = d.summary;
     final fmt = DateFormat.yMMMEd().add_jm();
+    final canEdit = j.status == 'pending';
+    final canReassign = j.status != 'completed';
+    final cr = d.checklistResponse;
+    final readOnlyChecklist =
+        cr != null && (j.status == 'completed' || cr.status == 'submitted');
 
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        if (readOnlyChecklist) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppPallete.softjade.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              'Submitted checklist is read-only.',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppPallete.cypress,
+              ),
+            ),
+          ),
+          spaceH16,
+        ],
         _sectionTitle('Status'),
         Text(
           j.status.replaceAll('_', ' '),
@@ -182,20 +211,78 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
           ),
           spaceH20,
         ],
-        if (d.checklistResponse != null) ...[
+        if (cr != null) ...[
           _sectionTitle('Submitted checklist'),
           Text(
-            'Status: ${d.checklistResponse!.status}',
-            style: GoogleFonts.plusJakartaSans(),
-          ),
-          spaceH8,
-          Text(
-            d.checklistResponse!.fieldValues.toString(),
+            'Status: ${cr.status}'
+            '${cr.submittedAt != null ? ' · ${fmt.format(cr.submittedAt!.toLocal())}' : ''}',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 13,
               color: AppPallete.greyColor,
             ),
           ),
+          spaceH12,
+          Card(
+            elevation: 0,
+            color: AppPallete.cloudwhite,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: AppPallete.fieldpulseGrey),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (cr.fieldValues.isEmpty)
+                    Text(
+                      'No field values recorded.',
+                      style: GoogleFonts.plusJakartaSans(
+                        color: AppPallete.greyColor,
+                      ),
+                    )
+                  else
+                    ...cr.fieldValues.entries.map((e) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              e.key,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppPallete.greyColor,
+                              ),
+                            ),
+                            spaceH4,
+                            SelectableText(
+                              e.value?.toString() ?? '—',
+                              style: GoogleFonts.plusJakartaSans(fontSize: 15),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ),
+          if (cr.mediaUploads.isNotEmpty) ...[
+            spaceH16,
+            _sectionTitle('Photos & signatures'),
+            ...cr.mediaUploads.map(_mediaTile),
+          ] else if (readOnlyChecklist) ...[
+            spaceH12,
+            Text(
+              'No photos or signatures uploaded for this submission.',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13,
+                color: AppPallete.greyColor,
+              ),
+            ),
+          ],
           spaceH20,
         ],
         spaceH12,
@@ -203,7 +290,7 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: _reassign,
+                onPressed: canReassign ? _reassign : null,
                 child: Text(
                   'Reassign',
                   style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
@@ -213,7 +300,7 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
             spaceW12,
             Expanded(
               child: ElevatedButton(
-                onPressed: d.isPending ? _edit : null,
+                onPressed: canEdit ? _edit : null,
                 child: Text(
                   'Edit',
                   style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
@@ -222,10 +309,21 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
             ),
           ],
         ),
-        if (!d.isPending) ...[
+        if (!canEdit) ...[
           spaceH8,
           Text(
-            'Editing is only allowed while the job is pending.',
+            'Only pending jobs can be edited. Jobs in progress or completed cannot be changed here.',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              color: AppPallete.greyColor,
+              height: 1.35,
+            ),
+          ),
+        ],
+        if (!canReassign) ...[
+          spaceH8,
+          Text(
+            'Completed jobs cannot be reassigned.',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 12,
               color: AppPallete.greyColor,
@@ -233,6 +331,69 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _mediaTile(ChecklistMediaRef m) {
+    final label =
+        m.isSignature ? 'Signature · ${m.fieldKey}' : 'Photo · ${m.fieldKey}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppPallete.greyColor,
+            ),
+          ),
+          spaceH8,
+          if (m.url.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: AspectRatio(
+                aspectRatio: 16 / 10,
+                child: Image.network(
+                  m.url,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: AppPallete.fieldpulseGrey,
+                    alignment: Alignment.center,
+                    child: Text(
+                      'Could not load image',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        color: AppPallete.greyColor,
+                      ),
+                    ),
+                  ),
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return Container(
+                      color: AppPallete.fieldpulseGrey.withValues(alpha: 0.3),
+                      alignment: Alignment.center,
+                      child: const CircularProgressIndicator(
+                        color: AppPallete.cypress,
+                        strokeWidth: 2,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            )
+          else
+            Text(
+              'File not yet available (no URL).',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13,
+                color: AppPallete.greyColor,
+              ),
+            ),
+        ],
+      ),
     );
   }
 

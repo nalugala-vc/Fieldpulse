@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from apps.checklists.models import ChecklistResponse, ChecklistSchema
+from apps.checklists.models import ChecklistResponse, ChecklistSchema, MediaUpload
 from apps.jobs.models import Job
 from apps.users.roles import TECHNICIAN_GROUP
 
@@ -12,7 +12,26 @@ def _technician_queryset():
     return User.objects.filter(groups__name=TECHNICIAN_GROUP).distinct()
 
 
+class ChecklistMediaSerializer(serializers.ModelSerializer):
+    """Read-only URLs for manager review of submitted checklist."""
+
+    url = serializers.URLField(source='s3_url', read_only=True)
+
+    class Meta:
+        model = MediaUpload
+        fields = [
+            'id',
+            'field_key',
+            'media_type',
+            'url',
+            'upload_status',
+            'captured_at',
+        ]
+
+
 class ChecklistResponseDetailSerializer(serializers.ModelSerializer):
+    media_uploads = ChecklistMediaSerializer(many=True, read_only=True)
+
     class Meta:
         model = ChecklistResponse
         fields = [
@@ -24,6 +43,7 @@ class ChecklistResponseDetailSerializer(serializers.ModelSerializer):
             'synced_at',
             'created_at',
             'updated_at',
+            'media_uploads',
         ]
 
 

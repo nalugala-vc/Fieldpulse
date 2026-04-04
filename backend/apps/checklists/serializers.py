@@ -1,3 +1,5 @@
+from django.db.models import Max
+
 from rest_framework import serializers
 
 from apps.checklists.models import ChecklistSchema
@@ -7,3 +9,26 @@ class ChecklistSchemaListSerializer(serializers.ModelSerializer):
     class Meta:
         model = ChecklistSchema
         fields = ['id', 'job_type', 'version', 'fields', 'created_at']
+
+
+class ChecklistSchemaCreateSerializer(serializers.ModelSerializer):
+    """POST /schemas — next version for [job_type]."""
+
+    class Meta:
+        model = ChecklistSchema
+        fields = ['job_type', 'fields']
+
+    def validate_fields(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError('fields must be a JSON array.')
+        return value
+
+    def create(self, validated_data):
+        job_type = validated_data['job_type']
+        max_v = (
+            ChecklistSchema.objects.filter(job_type=job_type).aggregate(
+                m=Max('version'),
+            )['m']
+        ) or 0
+        validated_data['version'] = max_v + 1
+        return super().create(validated_data)

@@ -1,11 +1,14 @@
+import 'package:easy_date_timeline/easy_date_timeline.dart';
 import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/routes/app_router.dart';
 import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:toastification/toastification.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting();
   configureDependencies();
   runApp(const FieldpulseApp());
 }
@@ -26,6 +29,9 @@ class FieldpulseApp extends StatelessWidget {
         routerConfig: router,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
+        localizationsDelegates:
+            EasyDateTimelineLocalizations.localizationsDelegates,
+        supportedLocales: EasyDateTimelineLocalizations.supportedLocales,
       ),
     );
   }

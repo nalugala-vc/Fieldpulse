@@ -13,6 +13,8 @@ class JobSummary {
     required this.scheduledEnd,
     this.assignedTechnicianId,
     this.checklistSchemaId,
+    this.latitude,
+    this.longitude,
   });
 
   final int id;
@@ -26,6 +28,8 @@ class JobSummary {
   final DateTime scheduledEnd;
   final int? assignedTechnicianId;
   final int? checklistSchemaId;
+  final double? latitude;
+  final double? longitude;
 
   factory JobSummary.fromJson(Map<String, dynamic> json) {
     return JobSummary(
@@ -44,6 +48,12 @@ class JobSummary {
       checklistSchemaId: json['checklist_schema_id'] == null
           ? null
           : jsonInt(json['checklist_schema_id']),
+      latitude: json['latitude'] == null
+          ? null
+          : double.tryParse(json['latitude'].toString()),
+      longitude: json['longitude'] == null
+          ? null
+          : double.tryParse(json['longitude'].toString()),
     );
   }
 }
@@ -74,6 +84,40 @@ class ChecklistSchemaRef {
   }
 }
 
+class ChecklistMediaRef {
+  const ChecklistMediaRef({
+    required this.id,
+    required this.fieldKey,
+    required this.mediaType,
+    required this.url,
+    required this.uploadStatus,
+    this.capturedAt,
+  });
+
+  final int id;
+  final String fieldKey;
+  final String mediaType;
+  final String url;
+  final String uploadStatus;
+  final DateTime? capturedAt;
+
+  bool get isSignature => mediaType == 'signature';
+  bool get isPhoto => mediaType == 'photo';
+
+  factory ChecklistMediaRef.fromJson(Map<String, dynamic> json) {
+    return ChecklistMediaRef(
+      id: jsonInt(json['id']),
+      fieldKey: json['field_key']?.toString() ?? '',
+      mediaType: json['media_type']?.toString() ?? 'photo',
+      url: json['url']?.toString() ?? '',
+      uploadStatus: json['upload_status']?.toString() ?? '',
+      capturedAt: json['captured_at'] != null
+          ? DateTime.tryParse(json['captured_at'].toString())
+          : null,
+    );
+  }
+}
+
 class ChecklistResponseRef {
   const ChecklistResponseRef({
     required this.id,
@@ -84,6 +128,7 @@ class ChecklistResponseRef {
     this.syncedAt,
     required this.createdAt,
     required this.updatedAt,
+    this.mediaUploads = const [],
   });
 
   final int id;
@@ -94,8 +139,10 @@ class ChecklistResponseRef {
   final DateTime? syncedAt;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final List<ChecklistMediaRef> mediaUploads;
 
   factory ChecklistResponseRef.fromJson(Map<String, dynamic> json) {
+    final mediaRaw = json['media_uploads'] as List<dynamic>? ?? [];
     return ChecklistResponseRef(
       id: jsonInt(json['id']),
       technicianId: jsonInt(json['technician']),
@@ -111,6 +158,10 @@ class ChecklistResponseRef {
           : null,
       createdAt: jsonDateTime(json['created_at']?.toString()),
       updatedAt: jsonDateTime(json['updated_at']?.toString()),
+      mediaUploads: mediaRaw
+          .whereType<Map<String, dynamic>>()
+          .map(ChecklistMediaRef.fromJson)
+          .toList(),
     );
   }
 }

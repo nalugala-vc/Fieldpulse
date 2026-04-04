@@ -5,6 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+bool jobSummaryIsOverdue(JobSummary job) {
+  if (job.status == 'completed') return false;
+  return job.scheduledEnd.isBefore(DateTime.now());
+}
+
 class JobListCard extends StatelessWidget {
   const JobListCard({
     super.key,
@@ -40,13 +45,17 @@ class JobListCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final timeFmt = DateFormat.jm();
+    final overdue = jobSummaryIsOverdue(job);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       elevation: 0,
       color: AppPallete.cloudwhite,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppPallete.fieldpulseGrey),
+        side: BorderSide(
+          color: overdue ? AppPallete.error : AppPallete.fieldpulseGrey,
+          width: overdue ? 1.5 : 1,
+        ),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -68,6 +77,27 @@ class JobListCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (overdue) ...[
+                    Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppPallete.error.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'Overdue',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppPallete.error,
+                        ),
+                      ),
+                    ),
+                  ],
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,

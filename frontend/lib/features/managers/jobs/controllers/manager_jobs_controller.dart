@@ -7,8 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 class ManagerJobsController extends BaseController {
-  ManagerJobsController({required JobsRepository jobsRepository})
-      : _jobsRepository = jobsRepository;
+  ManagerJobsController({
+    required JobsRepository jobsRepository,
+  }) : _jobsRepository = jobsRepository;
 
   final JobsRepository _jobsRepository;
 
@@ -24,13 +25,11 @@ class ManagerJobsController extends BaseController {
   void onReady() {
     super.onReady();
     unawaited(loadJobsForSelectedDay());
-    unawaited(refreshJobMarkersForMonth(focusedDay));
+    unawaited(refreshJobMarkersForMonth(selectedDay));
   }
 
-  DateTime focusedDay = DateTime.now();
   DateTime selectedDay = DateTime.now();
 
-  /// `null` = all statuses (client-side filter uses [statusFilter] for API when set).
   String? statusFilter;
 
   final searchController = TextEditingController();
@@ -38,8 +37,35 @@ class ManagerJobsController extends BaseController {
   List<JobSummary> _allForDay = [];
   List<JobSummary> visibleJobs = [];
 
-  /// Local calendar dates (year/month/day) that have at least one job in the loaded month view.
   final Set<DateTime> daysWithJobs = {};
+
+  /// Headers (String) and jobs (JobSummary) for grouped list UI.
+  List<Object> get groupedJobEntries {
+    const order = ['pending', 'in_progress', 'completed'];
+    const labels = <String, String>{
+      'pending': 'Pending',
+      'in_progress': 'In progress',
+      'completed': 'Completed',
+    };
+    final grouped = {for (final s in order) s: <JobSummary>[]};
+    for (final j in visibleJobs) {
+      final k = grouped.containsKey(j.status) ? j.status : 'pending';
+      grouped[k]!.add(j);
+    }
+    for (final list in grouped.values) {
+      list.sort(
+        (a, b) => a.scheduledStart.compareTo(b.scheduledStart),
+      );
+    }
+    final out = <Object>[];
+    for (final s in order) {
+      final list = grouped[s]!;
+      if (list.isEmpty) continue;
+      out.add(labels[s]!);
+      out.addAll(list);
+    }
+    return out;
+  }
 
   Future<void> refreshJobMarkersForMonth(DateTime month) async {
     final first = DateTime(month.year, month.month, 1);
@@ -66,11 +92,17 @@ class ManagerJobsController extends BaseController {
   Future<void> loadJobsForSelectedDay() async {
     setBusy(true);
     update();
-    final dateStr = DateFormat('yyyy-MM-dd').format(selectedDay);
+    final startDay = DateTime(
+      selectedDay.year,
+      selectedDay.month,
+      selectedDay.day,
+    );
+
     final result = await _jobsRepository.listJobsForDate(
-      scheduledDateYyyyMmDd: dateStr,
+      scheduledDateYyyyMmDd: DateFormat('yyyy-MM-dd').format(startDay),
       status: statusFilter,
     );
+
     result.fold(
       (f) {
         listError = f.message;
@@ -87,22 +119,16 @@ class ManagerJobsController extends BaseController {
     update();
   }
 
-  void onDaySelected(DateTime selected, DateTime focused) {
+  void onDaySelected(DateTime selected) {
     selectedDay = DateTime(selected.year, selected.month, selected.day);
-    focusedDay = focused;
     loadJobsForSelectedDay();
-  }
-
-  void onPageChanged(DateTime focused) {
-    focusedDay = focused;
-    refreshJobMarkersForMonth(focused);
-    update();
+    unawaited(refreshJobMarkersForMonth(selectedDay));
   }
 
   void setStatusFilter(String? status) {
     statusFilter = status;
     unawaited(loadJobsForSelectedDay());
-    unawaited(refreshJobMarkersForMonth(focusedDay));
+    unawaited(refreshJobMarkersForMonth(selectedDay));
   }
 
   void onSearchChanged() => _applySearch();

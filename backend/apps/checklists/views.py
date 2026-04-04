@@ -1,15 +1,59 @@
-from rest_framework.generics import ListAPIView
+from django.db.models import Max
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.generics import ListCreateAPIView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.checklists.models import ChecklistSchema
-from apps.checklists.serializers import ChecklistSchemaListSerializer
+from apps.checklists.serializers import (
+    ChecklistSchemaCreateSerializer,
+    ChecklistSchemaListSerializer,
+)
 from apps.users.permissions import IsManager
 
 
-class ChecklistSchemaListView(ListAPIView):
-    """GET — all checklist schemas (Manager only)."""
+class ChecklistSchemaListCreateView(ListCreateAPIView):
+    """GET — list schemas. POST — create next version for a job_type (manager only)."""
 
     permission_classes = [IsAuthenticated, IsManager]
-    serializer_class = ChecklistSchemaListSerializer
     queryset = ChecklistSchema.objects.all().order_by('job_type', 'version')
     pagination_class = None
+
+    def get_serializer_class(self):
+        if self.request.method == 'POST':
+            return ChecklistSchemaCreateSerializer
+        return ChecklistSchemaListSerializer
+
+
+class ChecklistSchemaNewVersionView(APIView):
+    """
+    PUT /schemas/{id} — fork a new version from an existing schema (does not mutate the row).
+    Body: {"fields": [...]}
+    """
+
+    permission_classes = [IsAuthenticated, IsManager]
+
+    def put(self, request, pk):
+        old = get_object_or_404(ChecklistSchema, pk=pk)
+        fields = request.data.get('fields')
+        if not isinstance(fields, list):
+            return Response(
+                {'detail': 'fields must be a JSON array.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        max_v = (
+            ChecklistSchema.objects.filter(job_type=old.job_type).aggregate(
+                m=Max('version'),
+            )['m']
+        ) or 0
+        new = ChecklistSchema.objects.create(
+            job_type=old.job_type,
+            version=max_v + 1,
+            fields=fields,
+        )
+        return Response(
+            ChecklistSchemaListSerializer(new).data,
+            status=status.HTTP_201_CREATED,
+        )
