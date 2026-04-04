@@ -10,8 +10,8 @@ import 'package:fieldpulse/features/managers/jobs/views/create_job_sheet.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/job_list_card.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/job_search_bar.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_list_group_header.dart';
+import 'package:fieldpulse/features/managers/jobs/widgets/job_filter_dropdown.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/job_period_picker_sheet.dart';
-import 'package:fieldpulse/features/managers/jobs/widgets/job_status_filter_chips.dart';
 import 'package:fieldpulse/features/managers/jobs/widgets/jobs_calendar_header.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -89,15 +89,22 @@ class ManagerJobsPage extends StatelessWidget {
                       ),
                     ),
                   SliverToBoxAdapter(
-                    child: JobSearchBar(
-                      controller: controller.searchController,
-                      onChanged: controller.onSearchChanged,
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: JobStatusFilterChips(
-                      selected: controller.statusFilter,
-                      onSelect: controller.setStatusFilter,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: JobSearchBar(
+                              controller: controller.searchController,
+                              onChanged: controller.onSearchChanged,
+                              padding: EdgeInsets.zero,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          JobFilterDropdown(controller: controller),
+                        ],
+                      ),
                     ),
                   ),
                   if (controller.isLoading.value)

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fieldpulse/core/controller/base_controller.dart';
 import 'package:fieldpulse/features/managers/jobs/data/jobs_repository.dart';
+import 'package:fieldpulse/features/managers/jobs/models/job_filter_option.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_list_group_header.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_list_scope.dart';
 import 'package:fieldpulse/features/managers/jobs/models/job_models.dart';
@@ -41,7 +42,11 @@ class ManagerJobsController extends BaseController {
   DateTime rangeStart =
       ManagerJobsController._dateOnly(DateTime.now()).subtract(const Duration(days: 6));
 
-  String? statusFilter;
+  /// When true, every loaded job passes the status filter. Disables specific checkboxes in UI.
+  bool showAllJobFilters = true;
+
+  /// OR-matched when [showAllJobFilters] is false. At least one option stays on.
+  final Set<JobFilterOption> activeJobFilters = {};
 
   final searchController = TextEditingController();
 
@@ -112,7 +117,6 @@ class ManagerJobsController extends BaseController {
     final result = await _jobsRepository.listJobsInRange(
       scheduledFromIso: from,
       scheduledToIso: to,
-      status: statusFilter,
     );
     result.fold((_) {}, (list) {
       daysWithJobs.removeWhere(
@@ -153,7 +157,6 @@ class ManagerJobsController extends BaseController {
       final startDay = _dateOnly(selectedDay);
       final result = await _jobsRepository.listJobsForDate(
         scheduledDateYyyyMmDd: DateFormat('yyyy-MM-dd').format(startDay),
-        status: statusFilter,
       );
       result.fold(
         (f) {
@@ -164,7 +167,7 @@ class ManagerJobsController extends BaseController {
         (list) {
           listError = null;
           _allLoadedJobs = list;
-          _applySearch();
+          _recomputeVisibleJobs();
         },
       );
     } else {
@@ -172,7 +175,6 @@ class ManagerJobsController extends BaseController {
       final result = await _jobsRepository.listJobsInRange(
         scheduledFromIso: bounds.$1,
         scheduledToIso: bounds.$2,
-        status: statusFilter,
       );
       result.fold(
         (f) {
@@ -183,7 +185,7 @@ class ManagerJobsController extends BaseController {
         (list) {
           listError = null;
           _allLoadedJobs = list;
-          _applySearch();
+          _recomputeVisibleJobs();
         },
       );
     }
@@ -279,13 +281,34 @@ class ManagerJobsController extends BaseController {
     update();
   }
 
-  void setStatusFilter(String? status) {
-    statusFilter = status;
-    unawaited(reloadJobList());
-    unawaited(refreshJobMarkersForMonth(selectedDay));
+  void setJobFiltersAll() {
+    showAllJobFilters = true;
+    activeJobFilters.clear();
+    _recomputeVisibleJobs();
   }
 
-  void onSearchChanged() => _applySearch();
+  /// Turning off "All" selects every specific filter so the list stays full until the user narrows.
+  void exitAllFiltersMode() {
+    showAllJobFilters = false;
+    activeJobFilters
+      ..clear()
+      ..addAll(JobFilterOption.values);
+    _recomputeVisibleJobs();
+  }
+
+  void addJobFilter(JobFilterOption o) {
+    if (showAllJobFilters) return;
+    activeJobFilters.add(o);
+    _recomputeVisibleJobs();
+  }
+
+  void removeJobFilter(JobFilterOption o) {
+    if (showAllJobFilters || activeJobFilters.length <= 1) return;
+    activeJobFilters.remove(o);
+    _recomputeVisibleJobs();
+  }
+
+  void onSearchChanged() => _recomputeVisibleJobs();
 
   String get emptyJobsHint {
     if (_allLoadedJobs.isEmpty) {
@@ -303,16 +326,45 @@ class ManagerJobsController extends BaseController {
     if (searchController.text.trim().isNotEmpty) {
       return 'No jobs match your search.';
     }
+    if (!showAllJobFilters) {
+      return 'No jobs match the selected filters.';
+    }
     return 'No jobs in this view.';
   }
 
-  void _applySearch() {
-    final q = searchController.text.trim().toLowerCase();
-    if (q.isEmpty) {
-      visibleJobs = List.of(_allLoadedJobs);
-    } else {
-      visibleJobs = _allLoadedJobs.where((j) => _jobMatchesQuery(j, q)).toList();
+  static bool _jobIsOutdated(JobSummary j) {
+    if (j.status == 'completed') return false;
+    return j.scheduledEnd.toLocal().isBefore(DateTime.now());
+  }
+
+  bool _jobMatchesActiveFilters(JobSummary j) {
+    if (showAllJobFilters) return true;
+    for (final f in activeJobFilters) {
+      switch (f) {
+        case JobFilterOption.pending:
+          if (j.status == 'pending') return true;
+          break;
+        case JobFilterOption.inProgress:
+          if (j.status == 'in_progress') return true;
+          break;
+        case JobFilterOption.completed:
+          if (j.status == 'completed') return true;
+          break;
+        case JobFilterOption.outdated:
+          if (_jobIsOutdated(j)) return true;
+          break;
+      }
     }
+    return false;
+  }
+
+  void _recomputeVisibleJobs() {
+    Iterable<JobSummary> list = _allLoadedJobs.where(_jobMatchesActiveFilters);
+    final q = searchController.text.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      list = list.where((j) => _jobMatchesQuery(j, q));
+    }
+    visibleJobs = list.toList();
     update();
   }
 

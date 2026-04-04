@@ -9,16 +9,18 @@ class JobSearchBar extends StatelessWidget {
     required this.controller,
     required this.onChanged,
     this.hintText,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
   });
 
   final TextEditingController controller;
   final VoidCallback onChanged;
   final String? hintText;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: padding,
       child: TextField(
         controller: controller,
         onChanged: (_) => onChanged(),

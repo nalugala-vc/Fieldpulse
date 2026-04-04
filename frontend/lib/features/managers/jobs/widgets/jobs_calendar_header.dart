@@ -58,47 +58,27 @@ class JobsCalendarHeader extends StatelessWidget {
                           bottom: 4,
                           right: 8,
                         ),
-                        child: Row(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    primaryLine,
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppPallete.greyColor,
-                                    ),
-                                  ),
-                                  spaceH4,
-                                  Text(
-                                    secondaryLine,
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppPallete.black,
-                                    ),
-                                  ),
-                                ],
+                            Text(
+                              primaryLine,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: AppPallete.greyColor,
                               ),
                             ),
-                            if (onPrimaryLineTap != null) ...[
-                              const SizedBox(width: 4),
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Icon(
-                                  Icons.calendar_month_outlined,
-                                  size: 22,
-                                  color: AppPallete.cypress.withValues(
-                                    alpha: 0.75,
-                                  ),
-                                ),
+                            spaceH4,
+                            Text(
+                              secondaryLine,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: AppPallete.black,
                               ),
-                            ],
+                            ),
                           ],
                         ),
                       ),
