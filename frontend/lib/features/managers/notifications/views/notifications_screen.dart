@@ -88,8 +88,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: ctrl.notifications.length,
-            separatorBuilder: (_, __) =>
-                const Divider(height: 1, indent: 56, endIndent: 16),
+            separatorBuilder: (_, __) => Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 56,
+                  endIndent: 16,
+                  color: AppPallete.fieldpulseGrey.withValues(alpha: 0.38),
+                ),
             itemBuilder: (context, i) {
               final notif = ctrl.notifications[i];
               return _NotificationTile(

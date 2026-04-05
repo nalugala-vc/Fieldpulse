@@ -46,7 +46,13 @@ class ManagerChatsController extends BaseController {
         update();
       },
       (list) {
-        conversations = list;
+        final sorted = List<Conversation>.from(list)
+          ..sort((a, b) {
+            final ta = a.lastMessage?.createdAt ?? a.updatedAt;
+            final tb = b.lastMessage?.createdAt ?? b.updatedAt;
+            return tb.compareTo(ta);
+          });
+        conversations = sorted;
         loading = false;
         setBusy(false);
         update();

@@ -92,15 +92,18 @@ class ChatThreadScreen extends StatelessWidget {
                   ),
                 );
               }
+              // Newest at top, oldest toward the composer (chronological list is
+              // oldest → newest in the controller).
+              final n = c.messages.length;
               return ListView.builder(
                 controller: c.scrollCtrl,
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
-                itemCount: c.messages.length,
+                itemCount: n,
                 itemBuilder: (_, i) {
-                  final msg = c.messages[i];
+                  final msg = c.messages[n - 1 - i];
                   final showDate = i == 0 ||
                       !ChatThreadController.sameCalendarDay(
-                        c.messages[i - 1].createdAt,
+                        c.messages[n - i].createdAt,
                         msg.createdAt,
                       );
                   return Column(

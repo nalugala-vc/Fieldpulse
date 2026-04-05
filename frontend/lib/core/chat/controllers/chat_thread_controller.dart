@@ -78,7 +78,7 @@ class ChatThreadController extends BaseController {
       (msgs) {
         messages.assignAll(msgs);
         loadingHistory.value = false;
-        _scrollToBottom();
+        _scrollToNewest();
       },
     );
   }
@@ -98,7 +98,7 @@ class ChatThreadController extends BaseController {
               data['message'] as Map<String, dynamic>,
             );
             messages.add(msg);
-            _scrollToBottom();
+            _scrollToNewest();
           }
         } catch (_) {}
       },
@@ -127,16 +127,17 @@ class ChatThreadController extends BaseController {
       },
       (msg) {
         messages.add(msg);
-        _scrollToBottom();
+        _scrollToNewest();
       },
     );
   }
 
-  void _scrollToBottom() {
+  /// Keeps the viewport pinned to the newest messages (top of the list).
+  void _scrollToNewest() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scrollCtrl.hasClients) {
         scrollCtrl.animateTo(
-          scrollCtrl.position.maxScrollExtent,
+          0,
           duration: const Duration(milliseconds: 250),
           curve: Curves.easeOut,
         );

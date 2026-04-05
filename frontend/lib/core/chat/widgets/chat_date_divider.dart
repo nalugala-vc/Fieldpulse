@@ -8,6 +8,11 @@ class ChatDateDivider extends StatelessWidget {
 
   final DateTime date;
 
+  static final Color _line =
+      AppPallete.fieldpulseGrey.withValues(alpha: 0.38);
+  static final Color _labelColor =
+      AppPallete.greyColor.withValues(alpha: 0.55);
+
   @override
   Widget build(BuildContext context) {
     final label = _label(date);
@@ -15,18 +20,18 @@ class ChatDateDivider extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          const Expanded(child: Divider()),
+          Expanded(child: Divider(height: 1, thickness: 1, color: _line)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text(
               label,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12,
-                color: AppPallete.greyColor,
+                color: _labelColor,
               ),
             ),
           ),
-          const Expanded(child: Divider()),
+          Expanded(child: Divider(height: 1, thickness: 1, color: _line)),
         ],
       ),
     );
