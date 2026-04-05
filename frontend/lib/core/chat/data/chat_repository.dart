@@ -5,9 +5,9 @@ import 'package:fieldpulse/core/api/authorized_http.dart';
 import 'package:fieldpulse/core/api/config.dart';
 import 'package:fieldpulse/core/api/endpoints.dart';
 import 'package:fieldpulse/core/api/token_keys.dart';
+import 'package:fieldpulse/core/chat/models/chat_models.dart';
 import 'package:fieldpulse/core/storage/secure_storage_service.dart';
 import 'package:fieldpulse/core/utils/failure/app_failure.dart';
-import 'package:fieldpulse/features/chat/models/chat_models.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:injectable/injectable.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -19,15 +19,12 @@ class ChatRepository {
   final AuthorizedHttp _http;
   final SecureStorageService _storage;
 
-  Uri _uri(String path) =>
-      Uri.parse('${AppConfigs.appBaseUrl}$path');
+  Uri _uri(String path) => Uri.parse('${AppConfigs.appBaseUrl}$path');
 
   String _err(Map<String, dynamic> body) =>
       body['detail']?.toString() ??
       body['error']?.toString() ??
       'Request failed';
-
-  // ── REST ─────────────────────────────────────────────────────────────────
 
   Future<Either<AppFailure, List<Conversation>>> listConversations() async {
     try {
@@ -49,7 +46,6 @@ class ChatRepository {
     }
   }
 
-  /// Create a DM conversation with [participantId].
   Future<Either<AppFailure, Conversation>> createConversation(
       int participantId) async {
     try {
@@ -116,23 +112,17 @@ class ChatRepository {
     }
   }
 
-  // ── WebSocket ─────────────────────────────────────────────────────────────
-
-  /// Opens a WebSocket channel to the chat conversation.
-  /// The caller is responsible for closing the channel.
   Future<WebSocketChannel?> openChatSocket(int conversationId) async {
     try {
       final token = await _storage.read(TokenKeys.access);
       if (token == null || token.isEmpty) return null;
       final wsUrl = AppConfigs.chatWsUrl(conversationId, token);
-      final channel = WebSocketChannel.connect(Uri.parse(wsUrl));
-      return channel;
+      return WebSocketChannel.connect(Uri.parse(wsUrl));
     } catch (_) {
       return null;
     }
   }
 
-  /// Sends a message through an already-open [channel].
   void sendWsMessage(WebSocketChannel channel, String content) {
     channel.sink.add(jsonEncode({
       'type': 'chat_message',

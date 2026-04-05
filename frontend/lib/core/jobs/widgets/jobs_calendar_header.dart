@@ -1,7 +1,9 @@
 import 'package:easy_date_timeline/easy_date_timeline.dart';
+import 'package:fieldpulse/core/notifications/controllers/notifications_controller.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:heroicons/heroicons.dart';
 import 'package:intl/intl.dart';
@@ -84,15 +86,49 @@ class JobsCalendarHeader extends StatelessWidget {
                   ),
                 ),
                 if (onNotificationsTap != null)
-                  IconButton(
-                    onPressed: onNotificationsTap,
-                    tooltip: 'Notifications',
-                    icon: HeroIcon(
-                      HeroIcons.bell,
-                      style: HeroIconStyle.outline,
-                      size: 26,
-                      color: AppPallete.cypress,
-                    ),
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      IconButton(
+                        onPressed: onNotificationsTap,
+                        tooltip: 'Notifications',
+                        icon: HeroIcon(
+                          HeroIcons.bell,
+                          style: HeroIconStyle.outline,
+                          size: 26,
+                          color: AppPallete.cypress,
+                        ),
+                      ),
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Obx(() {
+                          final count = _unreadCount();
+                          if (count == 0) return const SizedBox.shrink();
+                          return Container(
+                            constraints: const BoxConstraints(
+                                minWidth: 16, minHeight: 16),
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 4),
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFEE372A),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Center(
+                              child: Text(
+                                count > 99 ? '99+' : '$count',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  height: 1,
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ],
                   ),
               ],
             ),
@@ -176,5 +212,13 @@ class JobsCalendarHeader extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static int _unreadCount() {
+    try {
+      return Get.find<NotificationsController>().unreadCount.value;
+    } catch (_) {
+      return 0;
+    }
   }
 }

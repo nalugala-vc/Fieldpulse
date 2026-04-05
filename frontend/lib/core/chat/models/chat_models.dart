@@ -110,7 +110,6 @@ class ChatMessage {
         isMine: j['is_mine'] == true,
       );
 
-  /// Construct from a WebSocket broadcast payload.
   factory ChatMessage.fromWsPayload(Map<String, dynamic> j) =>
       ChatMessage.fromJson(j);
 

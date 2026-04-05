@@ -26,7 +26,12 @@ from apps.jobs.serializers import (
     JobStartSerializer,
     JobUpdateSerializer,
 )
-from apps.notifications.job_notifications import schedule_job_assigned_push
+from apps.notifications.job_notifications import (
+    schedule_job_assigned_push,
+    schedule_job_completed_push,
+    schedule_job_edited_push,
+    schedule_job_started_push,
+)
 from apps.users.permissions import (
     CanAccessJobList,
     IsAssignedTechnicianForJob,
@@ -201,6 +206,9 @@ class JobDetailView(RetrieveUpdateAPIView):
         new_tech_id = job.assigned_technician_id
         if new_tech_id and new_tech_id != old_tech_id:
             schedule_job_assigned_push(job)
+        elif new_tech_id and new_tech_id == old_tech_id:
+            # Same technician — notify them that their job was edited
+            schedule_job_edited_push(job)
         job = _job_detail_queryset().get(pk=job.pk)
         return Response(JobDetailSerializer(job).data)
 
@@ -304,6 +312,9 @@ class JobStartView(APIView):
                 job.status = Job.IN_PROGRESS
                 job.server_version += 1
                 job.save(update_fields=['status', 'server_version', 'updated_at'])
+                job = _job_detail_queryset().get(pk=job.pk)
+                schedule_job_started_push(job)
+                return Response(JobDetailSerializer(job).data)
             elif job.status != Job.IN_PROGRESS:
                 raise Conflict('Cannot start this job.')
 
@@ -416,9 +427,12 @@ class JobChecklistView(APIView):
             cr.save(update_fields=update_fields)
 
         if status_val == ChecklistResponse.SUBMITTED:
-            Job.objects.filter(pk=job.pk).exclude(
+            updated = Job.objects.filter(pk=job.pk).exclude(
                 status__in=(Job.COMPLETED, Job.CANCELLED),
             ).update(status=Job.COMPLETED)
+            if updated:
+                job.refresh_from_db()
+                schedule_job_completed_push(job, request.user)
 
         cr = ChecklistResponse.objects.prefetch_related(
             Prefetch(

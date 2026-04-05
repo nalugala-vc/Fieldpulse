@@ -5,21 +5,21 @@ import 'dart:io';
 import 'package:fieldpulse/core/api/authorized_http.dart';
 import 'package:fieldpulse/core/api/config.dart';
 import 'package:fieldpulse/core/api/endpoints.dart';
+import 'package:fieldpulse/core/notifications/controllers/notifications_controller.dart';
+import 'package:fieldpulse/features/managers/notifications/views/notifications_screen.dart'
+    show FcmNavigation;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:get/get.dart';
 import 'package:injectable/injectable.dart';
 
 /// Top-level handler required by FCM for background/terminated messages.
-/// Must be a top-level (non-anonymous) function.
 @pragma('vm:entry-point')
 Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
-  // Firebase is already initialized when this is called.
   debugPrint('[FCM] Background message: ${message.messageId}');
 }
 
-/// Manages Firebase Cloud Messaging: initialization, token registration,
-/// and foreground/background notification routing.
 @lazySingleton
 class FcmService {
   FcmService(this._http);
@@ -31,7 +31,14 @@ class FcmService {
 
   StreamSubscription<String>? _tokenRefreshSub;
 
-  /// Android high-importance notification channel for chat messages.
+  static const _jobChannel = AndroidNotificationChannel(
+    'job_updates',
+    'Job Updates',
+    description: 'Notifications for job assignments and status changes',
+    importance: Importance.high,
+    playSound: true,
+  );
+
   static const _chatChannel = AndroidNotificationChannel(
     'chat_messages',
     'Chat Messages',
@@ -42,23 +49,16 @@ class FcmService {
 
   // ── Public API ────────────────────────────────────────────────────────────
 
-  /// Call once at app start (after [Firebase.initializeApp]).
   Future<void> init() async {
     await _requestPermission();
     await _setupLocalNotifications();
     FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
     _listenForeground();
     _listenNotificationTap();
-
-    // One subscription for the app lifetime (avoid stacking listeners on each login).
     _tokenRefreshSub ??= _messaging.onTokenRefresh.listen(_pushTokenToBackend);
   }
 
-  /// Obtain the FCM token and register it with the FieldPulse backend.
   Future<void> registerToken() async {
-    // iOS: FCM wraps APNs — [apns-token-not-set] means we called getToken()
-    // before Apple handed Firebase an APNs device token (async, can be seconds).
-    // Simulator often never gets a real APNs token; use a physical device for push.
     if (Platform.isIOS) {
       await _waitForApnsToken();
     }
@@ -67,13 +67,21 @@ class FcmService {
       if (token == null) return;
       await _pushTokenToBackend(token);
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[FCM] Token registration error: $e');
-      }
+      if (kDebugMode) debugPrint('[FCM] Token registration error: $e');
     }
   }
 
-  /// Poll until APNs token exists or timeout (iOS only).
+  Future<void> deregisterToken() async {
+    try {
+      await _http.delete(
+        Uri.parse('${AppConfigs.appBaseUrl}${Endpoints.pushTokenDelete}'),
+      );
+      await _messaging.deleteToken();
+    } catch (_) {}
+  }
+
+  // ── Private ───────────────────────────────────────────────────────────────
+
   Future<void> _waitForApnsToken() async {
     const attempts = 40;
     const delay = Duration(milliseconds: 500);
@@ -83,11 +91,7 @@ class FcmService {
       await Future<void>.delayed(delay);
     }
     if (kDebugMode) {
-      debugPrint(
-        '[FCM] APNs token not available after ${attempts * delay.inMilliseconds ~/ 1000}s. '
-        'Common causes: iOS Simulator (no real push), missing Push capability, '
-        'or user denied notification permission.',
-      );
+      debugPrint('[FCM] APNs token not available after ${attempts * 500 ~/ 1000}s.');
     }
   }
 
@@ -100,23 +104,9 @@ class FcmService {
         headers: {'Content-Type': 'application/json'},
       );
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[FCM] Backend push-token POST failed: $e');
-      }
+      if (kDebugMode) debugPrint('[FCM] Backend push-token POST failed: $e');
     }
   }
-
-  /// Deregister the push token (call on logout).
-  Future<void> deregisterToken() async {
-    try {
-      await _http.delete(
-        Uri.parse('${AppConfigs.appBaseUrl}${Endpoints.pushTokenDelete}'),
-      );
-      await _messaging.deleteToken();
-    } catch (_) {}
-  }
-
-  // ── Private ───────────────────────────────────────────────────────────────
 
   Future<void> _requestPermission() async {
     await _messaging.requestPermission(
@@ -125,7 +115,6 @@ class FcmService {
       sound: true,
       provisional: false,
     );
-    // iOS: show foreground notifications via APNs as well
     await _messaging.setForegroundNotificationPresentationOptions(
       alert: true,
       badge: true,
@@ -134,20 +123,24 @@ class FcmService {
   }
 
   Future<void> _setupLocalNotifications() async {
-    const androidInit =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     const darwinInit = DarwinInitializationSettings();
     await _localNotifs.initialize(
-      const InitializationSettings(
-        android: androidInit,
-        iOS: darwinInit,
-      ),
+      const InitializationSettings(android: androidInit, iOS: darwinInit),
+      onDidReceiveNotificationResponse: (response) {
+        if (response.payload != null) {
+          try {
+            final data = jsonDecode(response.payload!) as Map<String, dynamic>;
+            _routeFromData(data);
+          } catch (_) {}
+        }
+      },
     );
 
-    // Create Android notification channel
     final androidPlugin = _localNotifs
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
+    await androidPlugin?.createNotificationChannel(_jobChannel);
     await androidPlugin?.createNotificationChannel(_chatChannel);
   }
 
@@ -156,17 +149,20 @@ class FcmService {
       final notification = message.notification;
       if (notification == null) return;
 
-      // On Android, FCM doesn't show heads-up when app is in foreground —
-      // show via local notifications instead.
+      final type = message.data['type'] ?? '';
+      final channelId =
+          type == 'new_message' ? _chatChannel.id : _jobChannel.id;
+      final channelName =
+          type == 'new_message' ? _chatChannel.name : _jobChannel.name;
+
       _localNotifs.show(
         notification.hashCode,
         notification.title,
         notification.body,
         NotificationDetails(
           android: AndroidNotificationDetails(
-            _chatChannel.id,
-            _chatChannel.name,
-            channelDescription: _chatChannel.description,
+            channelId,
+            channelName,
             importance: Importance.high,
             priority: Priority.high,
             icon: '@mipmap/ic_launcher',
@@ -175,35 +171,44 @@ class FcmService {
         ),
         payload: jsonEncode(message.data),
       );
+
+      // Refresh unread badge count
+      try {
+        Get.find<NotificationsController>().refreshUnreadCount();
+      } catch (_) {}
     });
   }
 
   void _listenNotificationTap() {
-    // App opened from a terminated state via notification
     FirebaseMessaging.instance.getInitialMessage().then(_handleMessageOpen);
-
-    // App opened from background via notification
     FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageOpen);
   }
 
   void _handleMessageOpen(RemoteMessage? message) {
     if (message == null) return;
-    final data = message.data;
-    final type = data['type'];
-    if (type == 'new_message') {
-      // Navigation is handled by the router — store the target and navigate
-      // once the widget tree is ready.
-      final convId = int.tryParse(data['conversation_id'] ?? '');
-      if (convId != null) {
-        FcmNavigation.pendingConversationId = convId;
-      }
+    _routeFromData(message.data);
+  }
+
+  void _routeFromData(Map<String, dynamic> data) {
+    final type = data['type']?.toString() ?? '';
+    switch (type) {
+      case 'new_message':
+        final convId = int.tryParse(data['conversation_id'] ?? '');
+        if (convId != null) FcmNavigation.pendingConversationId = convId;
+      case 'job_assigned':
+      case 'job_edited':
+        final jobId = int.tryParse(data['job_id'] ?? '');
+        if (jobId != null) {
+          FcmNavigation.pendingJobId = jobId;
+          FcmNavigation.pendingJobRole = 'technician';
+        }
+      case 'job_started':
+      case 'job_completed':
+        final jobId = int.tryParse(data['job_id'] ?? '');
+        if (jobId != null) {
+          FcmNavigation.pendingJobId = jobId;
+          FcmNavigation.pendingJobRole = 'manager';
+        }
     }
   }
-}
-
-/// Holds pending deep-link navigation targets set by FCM taps.
-/// The root navigator reads this on startup / resume.
-class FcmNavigation {
-  FcmNavigation._();
-  static int? pendingConversationId;
 }

@@ -17,7 +17,6 @@ import 'package:shared_preferences/shared_preferences.dart' as _i460;
 
 import '../../features/auth/repository/auth_repository.dart' as _i871;
 import '../../features/auth/repository/user_profile_repository.dart' as _i894;
-import '../../features/chat/data/chat_repository.dart' as _i102;
 import '../../features/managers/jobs/data/manager_catalog_repository.dart'
     as _i774;
 import '../../features/managers/schemas/data/checklist_schemas_repository.dart'
@@ -26,9 +25,11 @@ import '../../features/technicians/jobs/data/sync_queue_worker.dart' as _i582;
 import '../api/api_headers_provider.dart' as _i175;
 import '../api/authorized_http.dart' as _i307;
 import '../biometrics/biometric_unlock_service.dart' as _i58;
+import '../chat/data/chat_repository.dart' as _i299;
 import '../database/app_database.dart' as _i982;
 import '../jobs/data/jobs_repository.dart' as _i1023;
 import '../network/connectivity_service.dart' as _i491;
+import '../notifications/data/notifications_repository.dart' as _i461;
 import '../routes/app_router.dart' as _i629;
 import '../services/fcm_service.dart' as _i928;
 import '../session/session_store.dart' as _i973;
@@ -85,14 +86,17 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i666.SecureStorageService>(),
       ),
     );
-    gh.lazySingleton<_i102.ChatRepository>(
-      () => _i102.ChatRepository(
+    gh.lazySingleton<_i299.ChatRepository>(
+      () => _i299.ChatRepository(
         gh<_i307.AuthorizedHttp>(),
         gh<_i666.SecureStorageService>(),
       ),
     );
     gh.lazySingleton<_i1023.JobsRepository>(
       () => _i1023.JobsRepository(gh<_i307.AuthorizedHttp>()),
+    );
+    gh.lazySingleton<_i461.NotificationsRepository>(
+      () => _i461.NotificationsRepository(gh<_i307.AuthorizedHttp>()),
     );
     gh.lazySingleton<_i928.FcmService>(
       () => _i928.FcmService(gh<_i307.AuthorizedHttp>()),

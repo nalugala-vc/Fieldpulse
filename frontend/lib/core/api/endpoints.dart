@@ -35,6 +35,10 @@ class Endpoints {
   // Notifications
   static const pushToken = '/api/notifications/push-token/';
   static const pushTokenDelete = '/api/notifications/push-token/delete/';
+  static const notifications = '/api/notifications/';
+  static const notificationsUnreadCount = '/api/notifications/unread-count/';
+  static const notificationsReadAll = '/api/notifications/read-all/';
+  static String notificationRead(int id) => '/api/notifications/$id/read/';
 
   // Chat
   static const conversations = '/api/chat/conversations/';
