@@ -1,8 +1,41 @@
+from django.contrib.auth import get_user_model
+from django.db.models import Q
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 
+from apps.users.roles import MANAGER_GROUP, TECHNICIAN_GROUP
+
 from .models import Conversation, Message
-from .serializers import ConversationSerializer, MessageSerializer
+from .serializers import (
+    ChatDirectorySerializer,
+    ConversationSerializer,
+    MessageSerializer,
+)
+
+User = get_user_model()
+
+
+class ChatDirectoryView(generics.ListAPIView):
+    """
+    GET — list active managers and technicians (excluding the current user),
+    including technician-to-technician contacts. Any authenticated user may call this.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = ChatDirectorySerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return (
+            User.objects.filter(is_active=True)
+            .filter(
+                Q(groups__name=MANAGER_GROUP) | Q(groups__name=TECHNICIAN_GROUP),
+            )
+            .exclude(pk=self.request.user.pk)
+            .distinct()
+            .prefetch_related('groups')
+            .order_by('first_name', 'last_name', 'email')
+        )
 
 
 class ConversationListCreateView(generics.ListCreateAPIView):

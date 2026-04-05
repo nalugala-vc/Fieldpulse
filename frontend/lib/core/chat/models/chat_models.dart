@@ -1,5 +1,66 @@
 import 'package:fieldpulse/core/utils/json_parse.dart';
 
+/// User returned from `GET /api/chat/directory/` for starting a new DM.
+class ChatDirectoryUser {
+  const ChatDirectoryUser({
+    required this.id,
+    required this.email,
+    required this.fullName,
+    required this.role,
+    required this.roles,
+  });
+
+  final int id;
+  final String email;
+  final String fullName;
+  /// Legacy single label from the API (`manager` preferred if user has both groups).
+  final String role;
+  /// All app roles for this user (e.g. technician-to-technician chat uses `technician`).
+  final List<String> roles;
+
+  bool get isManager => roles.contains('manager');
+  bool get isTechnician => roles.contains('technician');
+
+  String get displayLabel => fullName.isNotEmpty ? fullName : email;
+
+  String get roleLabel {
+    if (roles.isEmpty) {
+      switch (role) {
+        case 'manager':
+          return 'Manager';
+        case 'technician':
+          return 'Technician';
+        default:
+          return 'Team';
+      }
+    }
+    final parts = <String>[];
+    if (isManager) parts.add('Manager');
+    if (isTechnician) parts.add('Technician');
+    return parts.isEmpty ? 'Team' : parts.join(' · ');
+  }
+
+  factory ChatDirectoryUser.fromJson(Map<String, dynamic> j) {
+    final rolesRaw = j['roles'];
+    List<String> roles;
+    if (rolesRaw is List<dynamic>) {
+      roles = rolesRaw.map((e) => e.toString()).toList();
+    } else {
+      roles = [];
+      final legacy = j['role']?.toString() ?? '';
+      if (legacy.isNotEmpty) roles = [legacy];
+    }
+    final legacyRole = j['role']?.toString() ?? '';
+    return ChatDirectoryUser(
+      id: jsonInt(j['id']),
+      email: j['email']?.toString() ?? '',
+      fullName: j['full_name']?.toString() ?? '',
+      role: legacyRole,
+      roles: roles,
+    );
+  }
+}
+
 class ChatParticipant {
   const ChatParticipant({
     required this.id,
@@ -12,6 +73,30 @@ class ChatParticipant {
   final String fullName;
 
   String get displayName => fullName.isNotEmpty ? fullName : email;
+
+  /// Up to two letters for avatar chips (first + last name, or email local part).
+  String get initials {
+    final label = displayName.trim();
+    if (label.isNotEmpty) {
+      final parts =
+          label.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+      if (parts.length >= 2) {
+        return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+      }
+      if (parts.isNotEmpty) {
+        final w = parts[0];
+        if (w.length >= 2) return w.substring(0, 2).toUpperCase();
+        return w[0].toUpperCase();
+      }
+    }
+    final e = email.trim();
+    if (e.isNotEmpty) {
+      final local = e.split('@').first;
+      if (local.length >= 2) return local.substring(0, 2).toUpperCase();
+      return e[0].toUpperCase();
+    }
+    return '?';
+  }
 
   factory ChatParticipant.fromJson(Map<String, dynamic> j) => ChatParticipant(
         id: jsonInt(j['id']),
@@ -63,6 +148,18 @@ class Conversation {
     final others = participants.where((p) => p.id != myId).toList();
     if (others.isEmpty) return 'Unknown';
     return others.map((p) => p.displayName).join(', ');
+  }
+
+  /// Initials for avatar next to [otherParticipantName] (first other, or two letters from two others).
+  String otherParticipantInitials(int myId) {
+    final others = participants.where((p) => p.id != myId).toList();
+    if (others.isEmpty) return '?';
+    if (others.length == 1) return others.single.initials;
+    final a = others[0].displayName.trim();
+    final b = others[1].displayName.trim();
+    final ca = a.isNotEmpty ? a[0] : (others[0].email.isNotEmpty ? others[0].email[0] : '?');
+    final cb = b.isNotEmpty ? b[0] : (others[1].email.isNotEmpty ? others[1].email[0] : '?');
+    return '$ca$cb'.toUpperCase();
   }
 
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(

@@ -19,5 +19,13 @@ DateTime jsonDateTime(String? value) {
   if (value == null || value.isEmpty) {
     return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
   }
-  return DateTime.parse(value);
+  var s = value.trim();
+  // Django/DRF often omits `Z` on UTC ISO strings; Dart would parse those as *local* wall time.
+  final hasZone = s.endsWith('Z') ||
+      RegExp(r'[+-]\d{2}:\d{2}$').hasMatch(s) ||
+      RegExp(r'[+-]\d{4}$').hasMatch(s);
+  if (!hasZone && RegExp(r'^\d{4}-\d{2}-\d{2}T\d').hasMatch(s)) {
+    s = '${s}Z';
+  }
+  return DateTime.parse(s);
 }

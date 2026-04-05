@@ -5,11 +5,15 @@ import 'dart:io';
 import 'package:fieldpulse/core/api/authorized_http.dart';
 import 'package:fieldpulse/core/api/config.dart';
 import 'package:fieldpulse/core/api/endpoints.dart';
+import 'package:fieldpulse/core/di/injection.dart';
+import 'package:fieldpulse/core/navigation/fcm_navigation.dart';
 import 'package:fieldpulse/core/notifications/controllers/notifications_controller.dart';
-import 'package:fieldpulse/features/managers/notifications/views/notifications_screen.dart'
-    show FcmNavigation;
+import 'package:fieldpulse/core/routes/app_router.dart';
+import 'package:fieldpulse/core/routes/app_routes.dart';
+import 'package:fieldpulse/core/session/session_store.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'package:injectable/injectable.dart';
@@ -191,24 +195,47 @@ class FcmService {
 
   void _routeFromData(Map<String, dynamic> data) {
     final type = data['type']?.toString() ?? '';
-    switch (type) {
-      case 'new_message':
-        final convId = int.tryParse(data['conversation_id'] ?? '');
-        if (convId != null) FcmNavigation.pendingConversationId = convId;
-      case 'job_assigned':
-      case 'job_edited':
-        final jobId = int.tryParse(data['job_id'] ?? '');
-        if (jobId != null) {
-          FcmNavigation.pendingJobId = jobId;
-          FcmNavigation.pendingJobRole = 'technician';
-        }
-      case 'job_started':
-      case 'job_completed':
-        final jobId = int.tryParse(data['job_id'] ?? '');
-        if (jobId != null) {
-          FcmNavigation.pendingJobId = jobId;
-          FcmNavigation.pendingJobRole = 'manager';
-        }
+    if (type == 'new_message') {
+      final raw = data['conversation_id']?.toString() ?? '';
+      final convId = int.tryParse(raw);
+      if (convId != null) {
+        FcmNavigation.pendingConversationId = convId;
+        _scheduleGoToChatsTabForCurrentUser();
+      }
+      return;
     }
+    if (type == 'job_assigned' || type == 'job_edited') {
+      final jobId = int.tryParse(data['job_id']?.toString() ?? '');
+      if (jobId != null) {
+        FcmNavigation.pendingJobId = jobId;
+        FcmNavigation.pendingJobRole = 'technician';
+      }
+      return;
+    }
+    if (type == 'job_started' || type == 'job_completed') {
+      final jobId = int.tryParse(data['job_id']?.toString() ?? '');
+      if (jobId != null) {
+        FcmNavigation.pendingJobId = jobId;
+        FcmNavigation.pendingJobRole = 'manager';
+      }
+    }
+  }
+
+  /// After login / while on nested routes, bring the correct home shell up and
+  /// select the Chats tab so [ManagerMainNavigation]/[TechnicianMainNavigation]
+  /// can open the thread on the next frame.
+  void _scheduleGoToChatsTabForCurrentUser() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final user = getIt<SessionStore>().currentUser;
+      if (user == null) return;
+      // Use [GoRouter] on the singleton — avoids a root [GlobalKey] that
+      // reparents badly on hot reload / navigator rebuilds.
+      final router = getIt<AppRouter>().goRouter;
+      if (user.isManager) {
+        router.go(AppRoutePaths.managerHome, extra: {'initialTab': 2});
+      } else if (user.isTechnician) {
+        router.go(AppRoutePaths.technicianHome, extra: {'initialTab': 1});
+      }
+    });
   }
 }

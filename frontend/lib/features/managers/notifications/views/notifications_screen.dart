@@ -1,3 +1,4 @@
+import 'package:fieldpulse/core/navigation/fcm_navigation.dart';
 import 'package:fieldpulse/core/notifications/controllers/notifications_controller.dart';
 import 'package:fieldpulse/core/notifications/models/notification_model.dart';
 import 'package:fieldpulse/core/routes/app_routes.dart';
@@ -121,6 +122,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             context.push(AppRoutePaths.technicianJobNavigate(jobId));
           }
         }
+        break;
       case 'job_started':
       case 'job_completed':
         if (jobId != null) {
@@ -129,11 +131,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             pathParameters: {'jobId': jobId.toString()},
           );
         }
+        break;
       case 'new_message':
         final convId = notif.conversationId;
         if (convId != null) {
           FcmNavigation.pendingConversationId = convId;
+          if (isManager) {
+            context.go(
+              AppRoutePaths.managerHome,
+              extra: {'initialTab': 2},
+            );
+          } else {
+            context.go(
+              AppRoutePaths.technicianHome,
+              extra: {'initialTab': 1},
+            );
+          }
         }
+        break;
+      default:
+        break;
     }
   }
 }
@@ -246,12 +263,4 @@ class _NotifIcon extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Namespace for pending FCM deep-link navigation (shared with FcmService).
-class FcmNavigation {
-  FcmNavigation._();
-  static int? pendingConversationId;
-  static int? pendingJobId;
-  static String? pendingJobRole; // 'manager' | 'technician'
 }

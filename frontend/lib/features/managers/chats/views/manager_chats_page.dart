@@ -14,6 +14,19 @@ class ManagerChatsPage extends StatelessWidget {
       builder: (controller) {
         return Scaffold(
           backgroundColor: AppPallete.scaffoldBg,
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => controller.startNewChat(context),
+            backgroundColor: AppPallete.softjade,
+            foregroundColor: AppPallete.cypress,
+            icon: const Icon(Icons.chat_bubble_outline_rounded),
+            label: Text(
+              'Start chat',
+              style: GoogleFonts.plusJakartaSans(
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+            ),
+          ),
           appBar: AppBar(
             backgroundColor: AppPallete.scaffoldBg,
             title: Text(
@@ -24,57 +37,79 @@ class ManagerChatsPage extends StatelessWidget {
               ),
             ),
           ),
-          body: controller.loading
-              ? const Center(
-                  child: CircularProgressIndicator(color: AppPallete.cypress),
-                )
-              : controller.listError != null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
+          body: RefreshIndicator(
+            color: AppPallete.cypress,
+            onRefresh: controller.loadConversations,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                if (controller.loading)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child:
+                          CircularProgressIndicator(color: AppPallete.cypress),
+                    ),
+                  )
+                else if (controller.listError != null)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            controller.listError!,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.plusJakartaSans(
+                              color: AppPallete.greyColor,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          TextButton(
+                            onPressed: controller.loadConversations,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (controller.conversations.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _ManagerEmptyChats(),
+                  )
+                else
+                  SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final conv = controller.conversations[index];
+                        return Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              controller.listError!,
-                              textAlign: TextAlign.center,
-                              style: GoogleFonts.plusJakartaSans(
-                                color: AppPallete.greyColor,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            TextButton(
-                              onPressed: controller.loadConversations,
-                              child: const Text('Retry'),
+                            if (index > 0)
+                              const Divider(height: 1, indent: 72),
+                            ConversationListTile(
+                              conversation: conv,
+                              myId: controller.myId,
+                              onTap: () async {
+                                await controller.openThread(context, conv);
+                                if (context.mounted) {
+                                  await controller.loadConversations();
+                                }
+                              },
                             ),
                           ],
-                        ),
-                      ),
-                    )
-                  : controller.conversations.isEmpty
-                      ? _ManagerEmptyChats()
-                      : RefreshIndicator(
-                          color: AppPallete.cypress,
-                          onRefresh: controller.loadConversations,
-                          child: ListView.separated(
-                            itemCount: controller.conversations.length,
-                            separatorBuilder: (_, __) =>
-                                const Divider(height: 1, indent: 72),
-                            itemBuilder: (_, i) {
-                              final conv = controller.conversations[i];
-                              return ConversationListTile(
-                                conversation: conv,
-                                myId: controller.myId,
-                                onTap: () async {
-                                  await controller.openThread(context, conv);
-                                  if (context.mounted) {
-                                    await controller.loadConversations();
-                                  }
-                                },
-                              );
-                            },
-                          ),
-                        ),
+                        );
+                      },
+                      childCount: controller.conversations.length,
+                    ),
+                  ),
+              ],
+            ),
+          ),
         );
       },
     );
@@ -82,6 +117,8 @@ class ManagerChatsPage extends StatelessWidget {
 }
 
 class _ManagerEmptyChats extends StatelessWidget {
+  const _ManagerEmptyChats();
+
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -106,7 +143,7 @@ class _ManagerEmptyChats extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: Text(
-              'Message a technician from the Team tab to start a chat.',
+              'Tap Start chat to message managers or technicians.',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 14,
                 color: AppPallete.greyColor,

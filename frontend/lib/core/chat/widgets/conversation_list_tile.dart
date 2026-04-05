@@ -102,10 +102,11 @@ class ConversationListTile extends StatelessWidget {
   }
 
   static String _formatTime(DateTime dt) {
+    final local = dt.toLocal();
     final now = DateTime.now();
     final diff = now.difference(dt);
-    if (diff.inDays == 0) return DateFormat.jm().format(dt);
-    if (diff.inDays < 7) return DateFormat('EEE').format(dt);
-    return DateFormat('MMM d').format(dt);
+    if (diff.inDays == 0) return DateFormat.jm().format(local);
+    if (diff.inDays < 7) return DateFormat('EEE').format(local);
+    return DateFormat('MMM d').format(local);
   }
 }

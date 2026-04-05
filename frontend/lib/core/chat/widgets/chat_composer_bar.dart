@@ -62,18 +62,22 @@ class ChatComposerBar extends StatelessWidget {
               width: 44,
               height: 44,
               decoration: const BoxDecoration(
-                color: AppPallete.cypress,
+                color: AppPallete.softjade,
                 shape: BoxShape.circle,
               ),
               child: sending
                   ? const Padding(
                       padding: EdgeInsets.all(10),
                       child: CircularProgressIndicator(
-                        color: Colors.white,
+                        color: AppPallete.cypress,
                         strokeWidth: 2,
                       ),
                     )
-                  : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                  : const Icon(
+                      Icons.send_rounded,
+                      color: AppPallete.cypress,
+                      size: 20,
+                    ),
             ),
           ),
         ],

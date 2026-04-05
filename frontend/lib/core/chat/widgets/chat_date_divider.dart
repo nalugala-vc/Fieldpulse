@@ -33,16 +33,19 @@ class ChatDateDivider extends StatelessWidget {
   }
 
   static String _label(DateTime d) {
+    final local = d.toLocal();
     final now = DateTime.now();
-    if (d.year == now.year && d.month == now.month && d.day == now.day) {
+    if (local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day) {
       return 'Today';
     }
     final yesterday = now.subtract(const Duration(days: 1));
-    if (d.year == yesterday.year &&
-        d.month == yesterday.month &&
-        d.day == yesterday.day) {
+    if (local.year == yesterday.year &&
+        local.month == yesterday.month &&
+        local.day == yesterday.day) {
       return 'Yesterday';
     }
-    return DateFormat('MMM d, yyyy').format(d);
+    return DateFormat('MMM d, yyyy').format(local);
   }
 }

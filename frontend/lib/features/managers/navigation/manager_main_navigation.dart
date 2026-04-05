@@ -1,5 +1,6 @@
 import 'package:fieldpulse/core/chat/data/chat_repository.dart';
 import 'package:fieldpulse/core/di/injection.dart';
+import 'package:fieldpulse/core/navigation/fcm_navigation.dart';
 import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/core/notifications/controllers/notifications_controller.dart';
 import 'package:fieldpulse/core/notifications/data/notifications_repository.dart';
@@ -50,6 +51,9 @@ class _ManagerMainNavigationState extends State<ManagerMainNavigation>
       try {
         Get.find<NotificationsController>().refreshUnreadCount();
       } catch (_) {}
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _consumePendingChatNavigation();
+      });
     }
   }
 
@@ -78,6 +82,26 @@ class _ManagerMainNavigationState extends State<ManagerMainNavigation>
       NotificationsController(getIt<NotificationsRepository>()),
       permanent: false,
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _consumePendingChatNavigation();
+    });
+  }
+
+  /// Opens the chat thread when the user taps a push / local notification.
+  void _consumePendingChatNavigation() {
+    final id = FcmNavigation.pendingConversationId;
+    if (id == null) return;
+    FcmNavigation.pendingConversationId = null;
+    if (_index != 2) {
+      setState(() => _index = 2);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        final ctrl = Get.find<ManagerChatsController>();
+        await ctrl.openConversationById(context, id);
+      } catch (_) {}
+    });
   }
 
   @override
@@ -92,6 +116,11 @@ class _ManagerMainNavigationState extends State<ManagerMainNavigation>
 
   @override
   Widget build(BuildContext context) {
+    if (FcmNavigation.pendingConversationId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _consumePendingChatNavigation();
+      });
+    }
     return Scaffold(
       body: IndexedStack(
         index: _index,

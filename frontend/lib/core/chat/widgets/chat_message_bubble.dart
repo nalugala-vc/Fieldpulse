@@ -15,12 +15,12 @@ class ChatMessageBubble extends StatelessWidget {
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 3),
+        margin: const EdgeInsets.only(top: 3, bottom: 8),
         constraints: BoxConstraints(
           maxWidth: MediaQuery.sizeOf(context).width * 0.72,
         ),
         decoration: BoxDecoration(
-          color: isMine ? AppPallete.cypress : Colors.white,
+          color: isMine ? AppPallete.softjade : Colors.white,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(16),
             topRight: const Radius.circular(16),
@@ -55,17 +55,19 @@ class ChatMessageBubble extends StatelessWidget {
               message.content,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 14,
-                color: isMine ? Colors.white : AppPallete.black,
+                color: isMine ? AppPallete.cypress : AppPallete.black,
               ),
             ),
             const SizedBox(height: 4),
             Align(
               alignment: Alignment.bottomRight,
               child: Text(
-                DateFormat.jm().format(message.createdAt),
+                DateFormat.jm().format(message.createdAt.toLocal()),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 10,
-                  color: isMine ? Colors.white60 : AppPallete.greyColor,
+                  color: isMine
+                      ? AppPallete.cypress.withValues(alpha: 0.65)
+                      : AppPallete.greyColor,
                 ),
               ),
             ),

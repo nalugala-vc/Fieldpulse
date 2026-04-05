@@ -41,6 +41,7 @@ class Endpoints {
   static String notificationRead(int id) => '/api/notifications/$id/read/';
 
   // Chat
+  static const chatDirectory = '/api/chat/directory/';
   static const conversations = '/api/chat/conversations/';
   static String conversationMessages(int id) =>
       '/api/chat/conversations/$id/messages/';

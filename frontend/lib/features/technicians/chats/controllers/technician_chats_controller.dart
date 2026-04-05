@@ -2,8 +2,10 @@ import 'package:fieldpulse/core/chat/controllers/chat_thread_controller.dart';
 import 'package:fieldpulse/core/chat/data/chat_repository.dart';
 import 'package:fieldpulse/core/chat/models/chat_models.dart';
 import 'package:fieldpulse/core/chat/views/chat_thread_screen.dart';
+import 'package:fieldpulse/core/chat/widgets/start_chat_user_sheet.dart';
 import 'package:fieldpulse/core/controller/base_controller.dart';
 import 'package:fieldpulse/core/session/session_store.dart';
+import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -50,6 +52,44 @@ class TechnicianChatsController extends BaseController {
         update();
       },
     );
+  }
+
+  Future<void> startNewChat(BuildContext context) async {
+    await showStartChatPicker(
+      context,
+      repository: _repo,
+      onConversationReady: (conv) async {
+        await openThread(context, conv);
+        await loadConversations();
+      },
+    );
+  }
+
+  /// Opens a thread after FCM / notification deep-link (refreshes list if needed).
+  Future<void> openConversationById(BuildContext context, int conversationId) async {
+    Conversation? found = _conversationById(conversationId);
+    if (found == null) {
+      await loadConversations();
+      found = _conversationById(conversationId);
+    }
+    if (!context.mounted) return;
+    if (found != null) {
+      await openThread(context, found);
+      await loadConversations();
+    } else {
+      AppToast.error(
+        context,
+        'Pull down on Chats to refresh, then try opening the chat from the list.',
+        title: 'Could not open chat',
+      );
+    }
+  }
+
+  Conversation? _conversationById(int id) {
+    for (final c in conversations) {
+      if (c.id == id) return c;
+    }
+    return null;
   }
 
   Future<void> openThread(BuildContext context, Conversation conv) async {

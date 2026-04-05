@@ -21,29 +21,54 @@ class ChatThreadScreen extends StatelessWidget {
       backgroundColor: AppPallete.scaffoldBg,
       appBar: AppBar(
         backgroundColor: AppPallete.scaffoldBg,
-        title: Obx(
-          () => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                c.otherParticipantName,
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor:
+                  AppPallete.softjade.withValues(alpha: 0.65),
+              foregroundColor: AppPallete.cypress,
+              child: Text(
+                c.otherParticipantInitials,
                 style: GoogleFonts.plusJakartaSans(
                   fontWeight: FontWeight.w700,
-                  fontSize: 16,
+                  fontSize: 14,
                   color: AppPallete.cypress,
                 ),
               ),
-              Text(
-                c.wsConnected.value ? 'Online' : 'Connecting…',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11,
-                  color: c.wsConnected.value
-                      ? Colors.green.shade600
-                      : AppPallete.greyColor,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Obx(
+                () => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      c.otherParticipantName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        color: AppPallete.cypress,
+                      ),
+                    ),
+                    Text(
+                      c.wsConnected.value ? 'Online' : 'Connecting…',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        color: c.wsConnected.value
+                            ? Colors.green.shade600
+                            : AppPallete.greyColor,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
       body: Column(
@@ -69,7 +94,7 @@ class ChatThreadScreen extends StatelessWidget {
               }
               return ListView.builder(
                 controller: c.scrollCtrl,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
                 itemCount: c.messages.length,
                 itemBuilder: (_, i) {
                   final msg = c.messages[i];

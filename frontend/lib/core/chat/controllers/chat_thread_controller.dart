@@ -36,6 +36,9 @@ class ChatThreadController extends BaseController {
 
   String get otherParticipantName => conversation.otherParticipantName(myId);
 
+  String get otherParticipantInitials =>
+      conversation.otherParticipantInitials(myId);
+
   @override
   void onInit() {
     super.onInit();
@@ -130,6 +133,9 @@ class ChatThreadController extends BaseController {
     });
   }
 
-  static bool sameCalendarDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
+  static bool sameCalendarDay(DateTime a, DateTime b) {
+    final la = a.toLocal();
+    final lb = b.toLocal();
+    return la.year == lb.year && la.month == lb.month && la.day == lb.day;
+  }
 }

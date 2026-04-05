@@ -26,6 +26,32 @@ class ChatRepository {
       body['error']?.toString() ??
       'Request failed';
 
+  Future<Either<AppFailure, List<ChatDirectoryUser>>> listChatDirectory() async {
+    try {
+      final res = await _http.get(_uri(Endpoints.chatDirectory));
+      final body = jsonDecode(res.body);
+      if (res.statusCode != 200) {
+        return Left(AppFailure(
+          body is Map<String, dynamic>
+              ? _err(body)
+              : 'Failed to load people',
+        ));
+      }
+      final raw = body is List<dynamic>
+          ? body
+          : (body is Map<String, dynamic>
+              ? body['results'] as List<dynamic>?
+              : null);
+      final list = raw ?? const <dynamic>[];
+      return Right(list
+          .whereType<Map<String, dynamic>>()
+          .map(ChatDirectoryUser.fromJson)
+          .toList());
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
+
   Future<Either<AppFailure, List<Conversation>>> listConversations() async {
     try {
       final res = await _http.get(_uri(Endpoints.conversations));

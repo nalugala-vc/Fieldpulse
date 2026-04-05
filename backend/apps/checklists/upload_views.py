@@ -1,8 +1,10 @@
 """Multipart uploads for checklist media (MinIO/S3 via default storage)."""
 
+import logging
 import uuid
 from decimal import Decimal, InvalidOperation
 
+from botocore.exceptions import ClientError
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -13,7 +15,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.checklists.models import ChecklistResponse, MediaUpload
+from apps.checklists.s3_utils import ensure_default_upload_bucket
 from apps.jobs.models import Job
+
+logger = logging.getLogger(__name__)
 
 
 def _parse_decimal(val):
@@ -96,7 +101,44 @@ class BaseJobMediaUploadView(APIView):
             captured_at=cap or timezone.now(),
             upload_status=MediaUpload.UPLOADED,
         )
-        mu.save()
+        try:
+            ensure_default_upload_bucket()
+            mu.save()
+        except ClientError as e:
+            logger.exception('S3/MinIO upload failed')
+            code = e.response.get('Error', {}).get('Code', '')
+            detail = (
+                'File storage bucket is missing or misconfigured. '
+                'Ensure MinIO is running and the bucket exists, then retry.'
+            )
+            if code == 'NoSuchBucket':
+                detail = (
+                    'Upload storage bucket does not exist yet. '
+                    'Restart Docker so minio-init runs, or create the bucket in MinIO.'
+                )
+            return Response({'detail': detail}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except Exception as e:
+            logger.exception('Checklist media upload failed')
+            err = str(e)
+            if 'NoSuchBucket' in err:
+                return Response(
+                    {
+                        'detail': (
+                            'Upload storage bucket does not exist. '
+                            'Restart Docker so minio-init runs, or create the bucket in MinIO.'
+                        ),
+                    },
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            return Response(
+                {
+                    'detail': (
+                        'Could not upload the file. '
+                        'Check MinIO is running and MINIO_* settings match your .env.'
+                    ),
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
         raw_url = mu.file.url
         if raw_url.startswith('http'):

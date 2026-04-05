@@ -398,18 +398,34 @@ class JobsRepository {
         ..files.add(file);
 
       final response = await _http.sendMultipart(req);
-      final body = jsonDecode(response.body);
-      if (response.statusCode != 201 && response.statusCode != 200) {
+      final raw = response.body;
+      Map<String, dynamic>? bodyMap;
+      try {
+        if (raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          bodyMap = decoded is Map<String, dynamic> ? decoded : null;
+        }
+      } catch (_) {
         return Left(
           AppFailure(
-            body is Map<String, dynamic> ? _err(body) : 'Upload failed',
+            response.statusCode >= 500
+                ? 'Upload storage is unavailable (e.g. MinIO bucket missing). '
+                    'If you use Docker, restart so minio-init creates the bucket.'
+                : 'Upload failed (${response.statusCode})',
           ),
         );
       }
-      if (body is! Map<String, dynamic>) {
+      if (response.statusCode != 201 && response.statusCode != 200) {
+        return Left(
+          AppFailure(
+            bodyMap != null ? _err(bodyMap) : 'Upload failed',
+          ),
+        );
+      }
+      if (bodyMap == null) {
         return Left(AppFailure('Invalid upload response'));
       }
-      return Right(body);
+      return Right(bodyMap);
     } catch (e) {
       return Left(AppFailure(e.toString()));
     }
