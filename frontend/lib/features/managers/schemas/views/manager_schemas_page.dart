@@ -1,6 +1,7 @@
 import 'package:fieldpulse/core/routes/app_routes.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/managers/jobs/models/checklist_schema_model.dart';
 import 'package:fieldpulse/core/jobs/widgets/job_search_bar.dart';
@@ -70,19 +71,9 @@ class _ManagerSchemasPageState extends State<ManagerSchemasPage> {
             ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppPallete.error,
-              foregroundColor: AppPallete.cloudwhite,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
+            style: AppTheme.dangerElevated,
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              'Delete',
-              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
-            ),
+            child: const Text('Delete'),
           ),
         ],
       ),
@@ -329,7 +320,7 @@ class _ManagerSchemasPageState extends State<ManagerSchemasPage> {
                                                           const BorderRadius
                                                               .horizontal(
                                                         right:
-                                                            Radius.circular(14),
+                                                            Radius.circular(12),
                                                       ),
                                                     ),
                                                   ],

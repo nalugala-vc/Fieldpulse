@@ -185,14 +185,7 @@ class _ManagerTeamPageState extends State<ManagerTeamPage> {
             ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppPallete.error,
-              foregroundColor: AppPallete.cloudwhite,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
+            style: AppTheme.dangerElevated,
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Suspend'),
           ),
@@ -555,7 +548,7 @@ class _ManagerTeamPageState extends State<ManagerTeamPage> {
                                   icon: Icons.edit_outlined,
                                   label: 'Edit',
                                   borderRadius: const BorderRadius.horizontal(
-                                    left: Radius.circular(14),
+                                    left: Radius.circular(12),
                                   ),
                                 ),
                               ],
@@ -577,7 +570,7 @@ class _ManagerTeamPageState extends State<ManagerTeamPage> {
                                           label: 'Suspend',
                                           borderRadius:
                                               const BorderRadius.horizontal(
-                                            right: Radius.circular(14),
+                                            right: Radius.circular(12),
                                           ),
                                         )
                                       else
@@ -591,7 +584,7 @@ class _ManagerTeamPageState extends State<ManagerTeamPage> {
                                           label: 'Activate',
                                           borderRadius:
                                               const BorderRadius.horizontal(
-                                            right: Radius.circular(14),
+                                            right: Radius.circular(12),
                                           ),
                                         ),
                                     ],

@@ -1,6 +1,7 @@
 import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/core/jobs/models/job_models.dart';
@@ -95,14 +96,7 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
             ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppPallete.error,
-              foregroundColor: AppPallete.cloudwhite,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
+            style: AppTheme.dangerElevated,
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Cancel job'),
           ),
@@ -353,22 +347,14 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
             Expanded(
               child: OutlinedButton(
                 onPressed: canReassign ? _reassign : null,
-                child: Text(
-                  'Reassign',
-                  style:
-                      GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
-                ),
+                child: const Text('Reassign'),
               ),
             ),
             spaceW12,
             Expanded(
               child: ElevatedButton(
                 onPressed: canEdit ? _edit : null,
-                child: Text(
-                  'Edit',
-                  style:
-                      GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
-                ),
+                child: const Text('Edit'),
               ),
             ),
           ],
@@ -383,10 +369,7 @@ class _ManagerJobDetailScreenState extends State<ManagerJobDetailScreen> {
                 side: const BorderSide(color: AppPallete.error),
               ),
               onPressed: _confirmCancelFromDetail,
-              child: Text(
-                'Cancel job',
-                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
-              ),
+              child: const Text('Cancel job'),
             ),
           ),
         ],

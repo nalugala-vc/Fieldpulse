@@ -1,4 +1,4 @@
-import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:fieldpulse/features/technicians/jobs/data/photo_pipeline.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -73,6 +73,9 @@ class PhotoPreviewScreen extends StatelessWidget {
                         foregroundColor: Colors.white,
                         side: const BorderSide(color: Colors.white54),
                         padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       icon: const Icon(Icons.refresh_rounded),
                       label: Text(
@@ -87,11 +90,7 @@ class PhotoPreviewScreen extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppPallete.cypress,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
+                      style: AppTheme.cypressElevated,
                       icon: const Icon(Icons.check_rounded),
                       label: Text(
                         'Use Photo',

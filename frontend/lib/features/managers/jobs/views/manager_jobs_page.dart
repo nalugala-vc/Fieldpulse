@@ -1,6 +1,7 @@
 import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/routes/app_routes.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:fieldpulse/core/utils/toast/app_toast.dart';
 import 'package:fieldpulse/features/managers/jobs/controllers/manager_jobs_controller.dart';
 import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
@@ -50,14 +51,7 @@ class ManagerJobsPage extends StatelessWidget {
             ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppPallete.error,
-              foregroundColor: AppPallete.cloudwhite,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
+            style: AppTheme.dangerElevated,
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Cancel job'),
           ),
@@ -235,7 +229,7 @@ class ManagerJobsPage extends StatelessWidget {
                                     icon: Icons.cancel_outlined,
                                     label: 'Cancel',
                                     borderRadius: const BorderRadius.horizontal(
-                                      right: Radius.circular(14),
+                                      right: Radius.circular(12),
                                     ),
                                   ),
                                 ],

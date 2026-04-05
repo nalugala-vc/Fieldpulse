@@ -295,9 +295,6 @@ class _UserProfilePageState extends State<UserProfilePage> {
                 foregroundColor: AppPallete.error,
                 side: const BorderSide(color: AppPallete.error),
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
               ),
               onPressed: () async {
                 await getIt<AuthRepository>().logout();

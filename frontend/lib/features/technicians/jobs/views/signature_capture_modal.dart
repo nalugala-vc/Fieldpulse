@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -306,11 +307,7 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppPallete.cypress,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-            ),
+            style: AppTheme.cypressElevated,
             onPressed: exporting ? null : onConfirm,
             child: exporting
                 ? const SizedBox(

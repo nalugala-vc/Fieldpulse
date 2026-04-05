@@ -3,6 +3,7 @@ import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/core/jobs/models/job_models.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
+import 'package:fieldpulse/core/utils/theme/app_theme.dart';
 import 'package:fieldpulse/features/technicians/jobs/views/technician_checklist_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -199,16 +200,12 @@ class _TechnicianJobDetailScreenState extends State<TechnicianJobDetailScreen> {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: _openChecklist,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
+                style: AppTheme.primaryCtaElevatedFullWidth,
                 child: Text(
                   cr == null ? 'Fill checklist' : 'Continue checklist',
                   style: GoogleFonts.plusJakartaSans(
                     fontWeight: FontWeight.w700,
+                    color: AppPallete.cypress,
                   ),
                 ),
               ),
