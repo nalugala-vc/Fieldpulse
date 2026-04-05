@@ -349,7 +349,7 @@ class JobChecklistSchemaView(APIView):
             Job.objects.select_related('checklist_schema'),
             pk=pk,
         )
-        self.check_object_permissions(request, self, job)
+        self.check_object_permissions(request, job)
         if job.checklist_schema_id is None:
             return Response(
                 {'detail': 'Job has no checklist schema.'},
@@ -371,7 +371,7 @@ class JobChecklistView(APIView):
 
     def get(self, request, pk):
         job = get_object_or_404(_job_detail_queryset(), pk=pk)
-        self.check_object_permissions(request, self, job)
+        self.check_object_permissions(request, job)
         try:
             cr = job.checklist_response
         except ChecklistResponse.DoesNotExist:
@@ -383,7 +383,7 @@ class JobChecklistView(APIView):
             Job.objects.select_related('checklist_schema'),
             pk=pk,
         )
-        self.check_object_permissions(request, self, job)
+        self.check_object_permissions(request, job)
         if job.checklist_schema_id is None:
             return Response(
                 {'detail': 'Job has no checklist schema.'},

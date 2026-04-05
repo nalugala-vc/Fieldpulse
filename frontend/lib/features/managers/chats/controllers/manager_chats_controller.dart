@@ -27,11 +27,10 @@ class ManagerChatsController extends BaseController {
   @override
   void onReady() {
     super.onReady();
-    refresh();
+    loadConversations();
   }
 
-  @override
-  Future<void> refresh() async {
+  Future<void> loadConversations() async {
     setBusy(true);
     loading = true;
     listError = null;

@@ -44,7 +44,7 @@ class TechnicianChatsPage extends StatelessWidget {
                             ),
                             const SizedBox(height: 16),
                             TextButton(
-                              onPressed: controller.refresh,
+                              onPressed: controller.loadConversations,
                               child: const Text('Retry'),
                             ),
                           ],
@@ -55,7 +55,7 @@ class TechnicianChatsPage extends StatelessWidget {
                       ? _TechnicianEmptyChats()
                       : RefreshIndicator(
                           color: AppPallete.cypress,
-                          onRefresh: controller.refresh,
+                          onRefresh: controller.loadConversations,
                           child: ListView.separated(
                             itemCount: controller.conversations.length,
                             separatorBuilder: (_, __) =>
@@ -68,7 +68,7 @@ class TechnicianChatsPage extends StatelessWidget {
                                 onTap: () async {
                                   await controller.openThread(context, conv);
                                   if (context.mounted) {
-                                    await controller.refresh();
+                                    await controller.loadConversations();
                                   }
                                 },
                               );
