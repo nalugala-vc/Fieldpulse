@@ -28,6 +28,44 @@ abstract final class AppTheme {
         minimumSize: const WidgetStatePropertyAll(Size(double.infinity, 52)),
       );
 
+  /// Destructive filled actions (delete, cancel job, suspend) — same radius/padding as [primaryCtaElevated].
+  static ButtonStyle get dangerElevated => ElevatedButton.styleFrom(
+        backgroundColor: AppPallete.error,
+        foregroundColor: AppPallete.cloudwhite,
+        disabledBackgroundColor: AppPallete.error.withValues(alpha: 0.45),
+        disabledForegroundColor: AppPallete.cloudwhite.withValues(alpha: 0.65),
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        textStyle: GoogleFonts.plusJakartaSans(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: AppPallete.cloudwhite,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+      );
+
+  /// Cypress fill + white label (dark toolbars, photo preview) — same corner radius as primary CTAs.
+  static ButtonStyle get cypressElevated => ElevatedButton.styleFrom(
+        backgroundColor: AppPallete.cypress,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: AppPallete.cypress.withValues(alpha: 0.45),
+        disabledForegroundColor: Colors.white54,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        textStyle: GoogleFonts.plusJakartaSans(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+      );
+
   static ThemeData get light {
     const outline = AppPallete.fieldpulseGrey;
     final colorScheme = ColorScheme.light(
@@ -83,12 +121,31 @@ abstract final class AppTheme {
           ),
         ),
       ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppPallete.cypress,
+          disabledForegroundColor: AppPallete.cypress.withValues(alpha: 0.38),
+          side: const BorderSide(color: AppPallete.fieldpulseGrey),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          textStyle: GoogleFonts.plusJakartaSans(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+        ),
+      ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppPallete.cypress,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           textStyle: GoogleFonts.plusJakartaSans(
             fontWeight: FontWeight.w600,
           ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(

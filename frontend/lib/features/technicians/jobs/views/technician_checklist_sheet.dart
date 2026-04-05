@@ -839,8 +839,8 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
                       // Uploaded photos
                       ...uploaded.map((u) => _photoThumb(
                             key: u.url,
-                            child: u.url.isNotEmpty
-                                ? Image.network(u.url,
+                            child: u.displayUrl.isNotEmpty
+                                ? Image.network(u.displayUrl,
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, __, ___) => _brokenImg())
                                 : _brokenImg(),
@@ -909,7 +909,7 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
                     child: localSig != null
                         ? Image.memory(localSig.bytes, fit: BoxFit.contain)
                         : Image.network(
-                            uploadedSig.last.url,
+                            uploadedSig.last.displayUrl,
                             fit: BoxFit.contain,
                             errorBuilder: (_, __, ___) =>
                                 const Icon(Icons.broken_image),

@@ -23,6 +23,7 @@ class ChatThreadController extends BaseController {
 
   final inputCtrl = TextEditingController();
   final scrollCtrl = ScrollController();
+  final inputFocus = FocusNode();
 
   final messages = <ChatMessage>[].obs;
   final loadingHistory = true.obs;
@@ -48,10 +49,20 @@ class ChatThreadController extends BaseController {
 
   @override
   void onClose() {
-    inputCtrl.dispose();
-    scrollCtrl.dispose();
     unawaited(_socketSub?.cancel());
     _socket?.sink.close();
+    inputFocus.unfocus();
+    // Navigator can complete the push Future before the thread route's TextField
+    // is fully unmounted; disposing here races the IME overlay and triggers
+    // "TextEditingController used after being disposed" / duplicate Overlay keys.
+    final ic = inputCtrl;
+    final sc = scrollCtrl;
+    final fn = inputFocus;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ic.dispose();
+      sc.dispose();
+      fn.dispose();
+    });
     super.onClose();
   }
 

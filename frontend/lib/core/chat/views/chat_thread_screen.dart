@@ -116,6 +116,7 @@ class ChatThreadScreen extends StatelessWidget {
           Obx(
             () => ChatComposerBar(
               controller: c.inputCtrl,
+              focusNode: c.inputFocus,
               sending: c.sending.value,
               onSend: c.sendMessage,
             ),

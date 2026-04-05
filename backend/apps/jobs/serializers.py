@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from apps.checklists.models import ChecklistResponse, ChecklistSchema, MediaUpload
+from apps.core.storage_urls import client_facing_media_url
 from apps.jobs.models import Job
 from apps.users.roles import TECHNICIAN_GROUP
 
@@ -31,7 +32,7 @@ def _quantize_lat_lng(value):
 class ChecklistMediaSerializer(serializers.ModelSerializer):
     """Read-only URLs for manager review of submitted checklist."""
 
-    url = serializers.URLField(source='s3_url', read_only=True)
+    url = serializers.SerializerMethodField()
 
     class Meta:
         model = MediaUpload
@@ -43,6 +44,9 @@ class ChecklistMediaSerializer(serializers.ModelSerializer):
             'upload_status',
             'captured_at',
         ]
+
+    def get_url(self, obj):
+        return client_facing_media_url(obj.s3_url or '')
 
 
 class ChecklistResponseDetailSerializer(serializers.ModelSerializer):

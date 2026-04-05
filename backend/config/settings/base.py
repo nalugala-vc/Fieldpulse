@@ -177,6 +177,11 @@ AWS_S3_FILE_OVERWRITE = False
 AWS_QUERYSTRING_AUTH = True
 AWS_QUERYSTRING_EXPIRE = 3600  # pre-signed URL expiry in seconds
 
+# If set, checklist media `url` fields use this origin instead of minio:9000 / localhost
+# so physical devices on Wi‑Fi can load images (e.g. http://192.168.100.129:9000).
+# Use the host:port where MinIO is reachable from phones, or a reverse proxy on :8000.
+PUBLIC_STORAGE_BASE_URL = config('PUBLIC_STORAGE_BASE_URL', default='').strip()
+
 STORAGES = {
     'default': {
         'BACKEND': 'storages.backends.s3boto3.S3Boto3Storage',

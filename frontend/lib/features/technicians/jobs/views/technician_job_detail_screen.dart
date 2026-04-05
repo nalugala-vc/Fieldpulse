@@ -315,13 +315,13 @@ class _TechnicianJobDetailScreenState extends State<TechnicianJobDetailScreen> {
             ),
           ),
           spaceH8,
-          if (m.url.isNotEmpty)
+          if (m.displayUrl.isNotEmpty)
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: AspectRatio(
                 aspectRatio: 16 / 10,
                 child: Image.network(
-                  m.url,
+                  m.displayUrl,
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => Container(
                     color: AppPallete.fieldpulseGrey,

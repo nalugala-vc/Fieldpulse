@@ -9,6 +9,9 @@ class AppConfigs {
   /// **Physical iPhone/iPad:** `127.0.0.1` is the device itself, not your Mac, so
   /// login will fail with "Connection refused". Use
   /// `--dart-define=API_BASE_URL=http://<your-mac-lan-ip>:8000` (same Wi‑Fi).
+  ///
+  /// Checklist photos/signatures: also pass `--dart-define=MEDIA_BASE_URL=http://<lan-ip>:9000`
+  /// (MinIO) or match your `PUBLIC_STORAGE_BASE_URL` on the server — see `media_url.dart`.
   static String get appBaseUrl {
     if (_fromEnv.isNotEmpty) {
       return _fromEnv.endsWith('/')

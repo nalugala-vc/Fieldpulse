@@ -6,12 +6,14 @@ class ChatComposerBar extends StatelessWidget {
   const ChatComposerBar({
     super.key,
     required this.controller,
+    this.focusNode,
     required this.sending,
     required this.onSend,
     this.hintText = 'Type a message…',
   });
 
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final bool sending;
   final VoidCallback onSend;
   final String hintText;
@@ -31,6 +33,7 @@ class ChatComposerBar extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              focusNode: focusNode,
               maxLines: 4,
               minLines: 1,
               textCapitalization: TextCapitalization.sentences,

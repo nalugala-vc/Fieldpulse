@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from apps.checklists.models import ChecklistResponse, MediaUpload
 from apps.checklists.s3_utils import ensure_default_upload_bucket
+from apps.core.storage_urls import client_facing_media_url
 from apps.jobs.models import Job
 
 logger = logging.getLogger(__name__)
@@ -152,7 +153,7 @@ class BaseJobMediaUploadView(APIView):
         return Response(
             {
                 'id': mu.id,
-                'url': full_url,
+                'url': client_facing_media_url(full_url),
                 'field_key': mu.field_key,
             },
             status=status.HTTP_201_CREATED,

@@ -1,3 +1,4 @@
+import 'package:fieldpulse/core/api/media_url.dart';
 import 'package:fieldpulse/core/utils/json_parse.dart';
 
 class JobSummary {
@@ -106,6 +107,9 @@ class ChecklistMediaRef {
   final String url;
   final String uploadStatus;
   final DateTime? capturedAt;
+
+  /// Resolved for [Image.network] (LAN / MinIO host rewrite).
+  String get displayUrl => MediaUrl.resolve(url);
 
   bool get isSignature => mediaType == 'signature';
   bool get isPhoto => mediaType == 'photo';
