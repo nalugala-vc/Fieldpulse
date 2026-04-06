@@ -46,6 +46,15 @@ class ChecklistMediaSerializer(serializers.ModelSerializer):
         ]
 
     def get_url(self, obj):
+        # Prefer regenerating a fresh presigned URL from the stored file so that
+        # the host always matches the current MINIO_ENDPOINT — this fixes stale
+        # `s3_url` records that were saved with a different host (e.g. localhost
+        # vs. the LAN IP needed by physical devices).
+        if obj.file and obj.file.name:
+            try:
+                return client_facing_media_url(obj.file.url)
+            except Exception:
+                pass
         return client_facing_media_url(obj.s3_url or '')
 
 

@@ -147,13 +147,16 @@ class BaseJobMediaUploadView(APIView):
         else:
             full_url = request.build_absolute_uri(raw_url)
 
+        # Store the presigned URL and return the client-facing version.
         mu.s3_url = full_url[:2000]
         mu.save(update_fields=['s3_url'])
 
         return Response(
             {
                 'id': mu.id,
-                'url': client_facing_media_url(full_url),
+                # Always use mu.file.url so the URL reflects the current
+                # MINIO_ENDPOINT — avoids stale-host problems on retry.
+                'url': client_facing_media_url(mu.file.url),
                 'field_key': mu.field_key,
             },
             status=status.HTTP_201_CREATED,
