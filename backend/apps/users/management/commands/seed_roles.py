@@ -4,26 +4,31 @@ from django.core.management.base import BaseCommand
 from apps.users.models import User
 from apps.users.roles import MANAGER_GROUP, TECHNICIAN_GROUP
 
-DEFAULT_MANAGER_EMAIL = 'venessa@prodg.studio'
-DEFAULT_MANAGER_PASSWORD = 'Romulemia@01'
+DEFAULT_MANAGER_EMAIL = 'manager@fieldpulse.demo'
+DEFAULT_MANAGER_PASSWORD = 'Demo@1234'
+
+DEFAULT_TECHNICIAN_EMAIL = 'technician@fieldpulse.demo'
+DEFAULT_TECHNICIAN_PASSWORD = 'Demo@1234'
 
 
 class Command(BaseCommand):
     help = (
-        'Creates Manager and Technician groups and seeds the default manager user '
-        f'({DEFAULT_MANAGER_EMAIL}). Safe to run multiple times.'
+        'Creates Manager and Technician groups and seeds demo accounts. '
+        'Safe to run multiple times.\n\n'
+        f'  Manager:     {DEFAULT_MANAGER_EMAIL} / {DEFAULT_MANAGER_PASSWORD}\n'
+        f'  Technician:  {DEFAULT_TECHNICIAN_EMAIL} / {DEFAULT_TECHNICIAN_PASSWORD}'
     )
 
     def add_arguments(self, parser):
         parser.add_argument(
             '--email',
             default=DEFAULT_MANAGER_EMAIL,
-            help='Manager user email',
+            help='Manager user email (default: manager@fieldpulse.demo)',
         )
         parser.add_argument(
             '--password',
             default=DEFAULT_MANAGER_PASSWORD,
-            help='Manager user password (only applied when creating the user)',
+            help='Manager user password (default: Demo@1234)',
         )
         parser.add_argument(
             '--reset-password',
@@ -42,8 +47,8 @@ class Command(BaseCommand):
         user, created = User.objects.get_or_create(
             email=email,
             defaults={
-                'first_name': 'Venessa',
-                'last_name': '',
+                'first_name': 'Alex',
+                'last_name': 'Manager',
                 'is_staff': True,
                 'is_active': True,
             },
@@ -57,7 +62,7 @@ class Command(BaseCommand):
                     f"{'Created' if created else 'Updated password for'} manager: {email}"
                 )
             )
-        elif not created:
+        else:
             self.stdout.write(f'Manager user already exists: {email} (password unchanged)')
 
         user.groups.add(manager_group)
@@ -68,24 +73,34 @@ class Command(BaseCommand):
             )
         )
 
-        self._ensure_technician_demo()
+        self._ensure_technician_demo(reset_password)
 
-    def _ensure_technician_demo(self):
+    def _ensure_technician_demo(self, reset_password: bool = False):
         tech_group = Group.objects.get(name=TECHNICIAN_GROUP)
-        demo_email = 'vanessachebukwa@gmail.com'
         demo_user, created = User.objects.get_or_create(
-            email=demo_email,
+            email=DEFAULT_TECHNICIAN_EMAIL,
             defaults={
-                'first_name': 'Vanessa',
-                'last_name': 'Chebukwa',
+                'first_name': 'Jordan',
+                'last_name': 'Technician',
                 'is_active': True,
             },
         )
-        demo_user.set_password('Romulemia@01')
-        demo_user.save()
+        if created or reset_password:
+            demo_user.set_password(DEFAULT_TECHNICIAN_PASSWORD)
+            demo_user.save(update_fields=['password'])
         demo_user.groups.set([tech_group])
         self.stdout.write(
             self.style.SUCCESS(
-                f"{'Created' if created else 'Updated'} technician: {demo_email}"
+                f"{'Created' if created else 'Updated'} technician: {DEFAULT_TECHNICIAN_EMAIL}"
             )
         )
+        self.stdout.write('')
+        self.stdout.write(self.style.SUCCESS('─' * 50))
+        self.stdout.write(self.style.SUCCESS('Demo accounts ready:'))
+        self.stdout.write(
+            f'  Manager     → {DEFAULT_MANAGER_EMAIL} / {DEFAULT_MANAGER_PASSWORD}'
+        )
+        self.stdout.write(
+            f'  Technician  → {DEFAULT_TECHNICIAN_EMAIL} / {DEFAULT_TECHNICIAN_PASSWORD}'
+        )
+        self.stdout.write(self.style.SUCCESS('─' * 50))
