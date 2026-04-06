@@ -70,6 +70,17 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  /// Marks an item as permanently failed by setting [retryCount] to 4, which
+  /// puts it above the `retryCount < 4` threshold in [getPendingItems] so it
+  /// is never counted or retried again.
+  Future<void> markQueueItemPermanentlyFailed(int id) =>
+      (update(syncQueue)..where((t) => t.id.equals(id))).write(
+        const SyncQueueCompanion(
+          status: Value('failed'),
+          retryCount: Value(4),
+        ),
+      );
+
   Future<void> deleteQueueItem(int id) =>
       (delete(syncQueue)..where((t) => t.id.equals(id))).go();
 

@@ -50,7 +50,8 @@ class JobListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final timeFmt = DateFormat.jm();
     final overdue = jobSummaryIsOverdue(job);
-    return Card(
+    return RepaintBoundary(
+      child: Card(
       margin: const EdgeInsets.only(bottom: 10),
       elevation: 0,
       color: AppPallete.cloudwhite,
@@ -145,6 +146,7 @@ class JobListCard extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

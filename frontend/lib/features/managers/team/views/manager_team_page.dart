@@ -11,11 +11,9 @@ import 'package:fieldpulse/core/jobs/widgets/job_search_bar.dart';
 import 'package:fieldpulse/features/managers/team/widgets/edit_team_member_sheet.dart';
 import 'package:fieldpulse/features/managers/team/widgets/invite_team_member_sheet.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:heroicons/heroicons.dart';
-import 'package:intl/intl.dart';
 
 /// Normalizes API rows so Team works even if [Either] carries a plain technician list.
 List<TechnicianOverviewModel> coerceTechnicianOverviewList(Object? raw) {
@@ -104,64 +102,10 @@ class _ManagerTeamPageState extends State<ManagerTeamPage> {
       context,
       getIt<ManagerCatalogRepository>(),
     );
+    // The sheet already shows the credentials dialog on success.
+    // Reload the technician list so the new member appears immediately.
     if (!mounted || inv == null) return;
-    final loc = Localizations.localeOf(context).toString();
-    final expires = DateFormat.yMMMd(loc).add_jm().format(inv.expiresAt.toLocal());
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          'Invitation created',
-          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${inv.email} can create a technician account using the token below. '
-                'Expires $expires.',
-                style: GoogleFonts.plusJakartaSans(height: 1.35),
-              ),
-              const SizedBox(height: 12),
-              SelectableText(
-                inv.token,
-                style: GoogleFonts.plusJakartaSans(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color: AppPallete.cypress,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              'Close',
-              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
-            ),
-          ),
-          ElevatedButton(
-            style: AppTheme.primaryCtaElevated,
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: inv.token));
-              Navigator.pop(ctx);
-              AppToast.success(context, 'Token copied');
-            },
-            child: Text(
-              'Copy token',
-              style: GoogleFonts.plusJakartaSans(
-                fontWeight: FontWeight.w600,
-                color: AppPallete.cypress,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    _load();
   }
 
   Future<void> _confirmSuspend(TechnicianModel t) async {

@@ -9,6 +9,19 @@ import 'package:fieldpulse/core/utils/failure/app_failure.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:injectable/injectable.dart';
 
+/// Result of a single cursor-paginated jobs page.
+class JobsPageResult {
+  const JobsPageResult({required this.jobs, this.nextCursor});
+
+  final List<JobSummary> jobs;
+
+  /// Full DRF "next" URL to pass back as [listJobsPage]'s [nextUrl].
+  /// `null` means there are no more pages.
+  final String? nextCursor;
+
+  bool get hasMore => nextCursor != null;
+}
+
 @lazySingleton
 class JobsRepository {
   JobsRepository(this._http);
@@ -145,6 +158,61 @@ class JobsRepository {
         nextUri = Uri.parse(next as String);
       }
       return Right(out);
+    } catch (e) {
+      return Left(AppFailure(e.toString()));
+    }
+  }
+
+  /// Fetches a single cursor-paginated page of jobs.
+  ///
+  /// Pass [nextUrl] from a previous [JobsPageResult.nextCursor] to advance.
+  /// Omit [nextUrl] (or pass null) to start from the first page.
+  Future<Either<AppFailure, JobsPageResult>> listJobsPage({
+    required String scheduledFromIso,
+    required String scheduledToIso,
+    String? status,
+    int? assignedTechnicianId,
+    int pageSize = 20,
+    String? nextUrl,
+  }) async {
+    try {
+      final uri = nextUrl != null
+          ? Uri.parse(nextUrl)
+          : _uri(
+              Endpoints.jobs,
+              {
+                'scheduled_from': scheduledFromIso,
+                'scheduled_to': scheduledToIso,
+                'page_size': '$pageSize',
+                if (status != null && status.isNotEmpty) 'status': status,
+                if (assignedTechnicianId != null)
+                  'assigned_technician_id': '$assignedTechnicianId',
+              },
+            );
+
+      final response = await _http.get(uri);
+      final body = jsonDecode(response.body);
+      final decoded = body is Map<String, dynamic> ? body : null;
+
+      if (response.statusCode != 200 || decoded == null) {
+        return Left(
+          AppFailure(
+            _requestFailedMessage(uri, response.statusCode, decoded),
+          ),
+        );
+      }
+
+      final results = decoded['results'] as List<dynamic>? ?? [];
+      final jobs = results
+          .whereType<Map<String, dynamic>>()
+          .map(JobSummary.fromJson)
+          .toList();
+
+      final next = decoded['next'];
+      final nextCursor =
+          (next is String && next.isNotEmpty) ? next : null;
+
+      return Right(JobsPageResult(jobs: jobs, nextCursor: nextCursor));
     } catch (e) {
       return Left(AppFailure(e.toString()));
     }

@@ -60,6 +60,13 @@ class OfflineSyncService {
     isOnline.value = await _connectivity.hasConnection;
     await _refreshPendingCount();
 
+    // If the app starts (or restarts) while already online and there is
+    // queued offline work, kick off a sync immediately instead of waiting
+    // for the next connectivity-change event.
+    if (isOnline.value && pendingCount.value > 0) {
+      unawaited(syncNow());
+    }
+
     _connectivitySub =
         _connectivity.onConnectivityChanged.listen((results) async {
       final nowOnline = results.isEmpty ||

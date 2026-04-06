@@ -74,6 +74,18 @@ class TechnicianJobsController extends BaseController
 
   final Set<DateTime> daysWithJobs = {};
 
+  // ── Cursor pagination state (multi-day range views only) ──────────────────
+  /// The DRF "next" URL for the currently loaded range. `null` = no more pages.
+  String? _nextCursor;
+
+  /// Stored so [loadMore] can issue the same query with the next cursor.
+  String _lastFromIso = '';
+  String _lastToIso = '';
+
+  bool get hasMore => _nextCursor != null;
+
+  bool isLoadingMore = false;
+
   static DateTime _dateOnly(DateTime d) =>
       DateTime(d.year, d.month, d.day);
 
@@ -248,7 +260,11 @@ class TechnicianJobsController extends BaseController
       );
     } else {
       final bounds = _scheduledIsoBoundsForMultiDayScope();
-      final result = await _jobsRepository.listJobsInRange(
+      _lastFromIso = bounds.$1;
+      _lastToIso = bounds.$2;
+      _nextCursor = null; // reset before fresh load
+
+      final result = await _jobsRepository.listJobsPage(
         scheduledFromIso: bounds.$1,
         scheduledToIso: bounds.$2,
         assignedTechnicianId: tid,
@@ -272,10 +288,12 @@ class TechnicianJobsController extends BaseController
             visibleJobs = [];
           }
         },
-        (list) async {
+        (page) async {
           listError = null;
           isShowingCachedData = false;
-          _allLoadedJobs = list;
+          _nextCursor = page.nextCursor;
+          _allLoadedJobs = List.of(page.jobs); // copy — addAll must not alias
+          final list = _allLoadedJobs;
           _recomputeVisibleJobs();
           unawaited(_cacheRepository?.cacheJobList(
             technicianId: tid,
@@ -311,6 +329,42 @@ class TechnicianJobsController extends BaseController
         // Non-fatal — just skip this job.
       }
     }
+  }
+
+  /// Appends the next cursor page to [visibleJobs].
+  ///
+  /// Only relevant for multi-day range views. No-op for the single-day
+  /// timeline or when there are no more pages.
+  Future<void> loadMore() async {
+    if (isLoadingMore || !hasMore || jobListScope == JobListScope.day) return;
+    isLoadingMore = true;
+    update();
+
+    final tid = _assignedTechnicianId;
+    if (tid == null) {
+      isLoadingMore = false;
+      update();
+      return;
+    }
+
+    final result = await _jobsRepository.listJobsPage(
+      scheduledFromIso: _lastFromIso,
+      scheduledToIso: _lastToIso,
+      assignedTechnicianId: tid,
+      nextUrl: _nextCursor,
+    );
+
+    result.fold(
+      (_) {}, // silent — keep existing list; user can pull-to-refresh on error
+      (page) {
+        _nextCursor = page.nextCursor;
+        _allLoadedJobs.addAll(List.of(page.jobs)); // defensive copy
+        _recomputeVisibleJobs();
+      },
+    );
+
+    isLoadingMore = false;
+    update();
   }
 
   Future<void> loadJobsForSelectedDay() => reloadJobList();

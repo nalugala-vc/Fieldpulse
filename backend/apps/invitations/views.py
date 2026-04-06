@@ -20,11 +20,17 @@ from apps.invitations.serializers import (
 from apps.users.permissions import IsManager
 from apps.users.roles import TECHNICIAN_GROUP
 
+# Temporary password issued to every new technician account.
+# The technician should change this on first login via Profile → Change Password.
+_TEMP_PASSWORD = '123456'
+
 
 class InvitationListCreateView(ListCreateAPIView):
     """
     GET: invitations sent by the current manager.
-    POST: invite a technician (email + optional names). Returns token for accept link.
+    POST: Create a technician account immediately and return the temporary
+          credentials so the manager can hand them to the technician.
+          The technician can change the password via Profile → Change Password.
     """
 
     permission_classes = [IsAuthenticated, IsManager]
@@ -48,10 +54,36 @@ class InvitationListCreateView(ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
         instance = serializer.instance
-        return Response(
-            InvitationCreatedSerializer(instance).data,
-            status=status.HTTP_201_CREATED,
+
+        # Auto-create the technician account so they can log in straight away
+        # without needing to go through an accept-link flow.
+        UserModel = get_user_model()
+        if UserModel.objects.filter(email=instance.email).exists():
+            # A previous failed request already created the user — clean up the
+            # dangling invitation and tell the manager clearly.
+            instance.delete()
+            return Response(
+                {'detail': f'An account for {instance.email} already exists. '
+                           'Ask the technician to log in with their existing credentials.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = UserModel.objects.create_user(
+            email=instance.email,
+            password=_TEMP_PASSWORD,
+            first_name=instance.first_name or '',
+            last_name=instance.last_name or '',
         )
+        user.groups.add(Group.objects.get(name=TECHNICIAN_GROUP))
+
+        # Mark the invitation as immediately accepted.
+        instance.accepted_at = timezone.now()
+        instance.save(update_fields=['accepted_at'])
+
+        data = InvitationCreatedSerializer(instance).data
+        # Return the temporary password once so the manager can share it.
+        data['temp_password'] = _TEMP_PASSWORD
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
 class InvitationVerifyView(APIView):

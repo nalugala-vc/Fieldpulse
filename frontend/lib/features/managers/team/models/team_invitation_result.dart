@@ -1,21 +1,27 @@
-/// Response from POST /api/invitations/ (manager creates technician invite).
+/// Response from POST /api/invitations/ (manager creates technician account).
 class TeamInvitationResult {
   const TeamInvitationResult({
     required this.email,
-    required this.token,
-    required this.expiresAt,
+    required this.tempPassword,
+    required this.firstName,
+    required this.lastName,
   });
 
   final String email;
-  final String token;
-  final DateTime expiresAt;
+
+  /// The temporary password the technician should use on first login.
+  /// They can change it later via Profile → Change Password.
+  final String tempPassword;
+
+  final String firstName;
+  final String lastName;
 
   factory TeamInvitationResult.fromJson(Map<String, dynamic> json) {
     return TeamInvitationResult(
       email: json['email']?.toString() ?? '',
-      token: json['token']?.toString() ?? '',
-      expiresAt: DateTime.tryParse(json['expires_at']?.toString() ?? '') ??
-          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      tempPassword: json['temp_password']?.toString() ?? '123456',
+      firstName: json['first_name']?.toString() ?? '',
+      lastName: json['last_name']?.toString() ?? '',
     );
   }
 }

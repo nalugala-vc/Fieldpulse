@@ -23,6 +23,7 @@ class TechnicianJobsPage extends StatefulWidget {
 
 class _TechnicianJobsPageState extends State<TechnicianJobsPage> {
   DateTime _tickNow = DateTime.now();
+  late final ScrollController _scrollController;
 
   void _openJob(BuildContext context, JobSummary job) {
     if (job.status == 'pending') {
@@ -35,7 +36,22 @@ class _TechnicianJobsPageState extends State<TechnicianJobsPage> {
   @override
   void initState() {
     super.initState();
+    _scrollController = ScrollController()..addListener(_onScroll);
     _scheduleClock();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    final pos = _scrollController.position;
+    // Trigger load-more when within 300px of the bottom.
+    if (pos.pixels >= pos.maxScrollExtent - 300) {
+      Get.find<TechnicianJobsController>().loadMore();
+    }
   }
 
   void _scheduleClock() {
@@ -61,9 +77,12 @@ class _TechnicianJobsPageState extends State<TechnicianJobsPage> {
               color: AppPallete.cypress,
               onRefresh: () async {
                 await controller.reloadJobList();
-                await controller.refreshJobMarkersForMonth(controller.selectedDay);
+                await controller.refreshJobMarkersForMonth(
+                  controller.selectedDay,
+                );
               },
               child: CustomScrollView(
+                controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   SliverToBoxAdapter(
@@ -73,11 +92,12 @@ class _TechnicianJobsPageState extends State<TechnicianJobsPage> {
                       secondaryLine: controller.jobsDateHeaderLine2(locale),
                       daysWithJobs: controller.daysWithJobs,
                       onDateSelected: controller.onDaySelected,
-                      onPrimaryLineTap: () =>
-                          JobPeriodPickerSheet.show(context, controller),
-                      onNotificationsTap: () => context.push(
-                        AppRoutePaths.technicianNotifications,
-                      ),
+                      onPrimaryLineTap:
+                          () => JobPeriodPickerSheet.show(context, controller),
+                      onNotificationsTap:
+                          () => context.push(
+                            AppRoutePaths.technicianNotifications,
+                          ),
                     ),
                   ),
                   if (controller.listError != null)
@@ -116,8 +136,9 @@ class _TechnicianJobsPageState extends State<TechnicianJobsPage> {
                     const SliverFillRemaining(
                       hasScrollBody: false,
                       child: Center(
-                        child:
-                            CircularProgressIndicator(color: AppPallete.cypress),
+                        child: CircularProgressIndicator(
+                          color: AppPallete.cypress,
+                        ),
                       ),
                     )
                   else if (controller.visibleJobs.isEmpty)
@@ -144,41 +165,55 @@ class _TechnicianJobsPageState extends State<TechnicianJobsPage> {
                     )
                   else
                     SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final entries = controller.groupedJobEntries;
-                            final e = entries[index];
-                            if (e is JobListGroupHeader) {
-                              return Padding(
-                                padding: EdgeInsets.only(
-                                  top: index == 0 ? 0 : 16,
-                                  bottom: 8,
+                        delegate: SliverChildBuilderDelegate((context, index) {
+                          final entries = controller.groupedJobEntries;
+                          final e = entries[index];
+                          if (e is JobListGroupHeader) {
+                            return Padding(
+                              padding: EdgeInsets.only(
+                                top: index == 0 ? 0 : 16,
+                                bottom: 8,
+                              ),
+                              child: Text(
+                                e.label,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: e.isDateSection ? 14 : 13,
+                                  fontWeight: FontWeight.w700,
+                                  color:
+                                      e.isDateSection
+                                          ? AppPallete.cypress
+                                          : AppPallete.greyColor,
+                                  letterSpacing: 0.4,
                                 ),
-                                child: Text(
-                                  e.label,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: e.isDateSection ? 14 : 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: e.isDateSection
-                                        ? AppPallete.cypress
-                                        : AppPallete.greyColor,
-                                    letterSpacing: 0.4,
-                                  ),
-                                ),
-                              );
-                            }
-                            final job = e as JobSummary;
-                            return JobListCard(
-                              job: job,
-                              onTap: () => _openJob(context, job),
+                              ),
                             );
-                          },
-                          childCount: controller.groupedJobEntries.length,
-                        ),
+                          }
+                          final job = e as JobSummary;
+                          return JobListCard(
+                            job: job,
+                            onTap: () => _openJob(context, job),
+                          );
+                        }, childCount: controller.groupedJobEntries.length),
                       ),
                     ),
+
+                  // Load-more footer — spinner while fetching, padding when done.
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: controller.isLoadingMore ? 72 : 84,
+                      child:
+                          controller.isLoadingMore
+                              ? const Center(
+                                child: CircularProgressIndicator(
+                                  color: AppPallete.cypress,
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                              : const SizedBox.shrink(),
+                    ),
+                  ),
                 ],
               ),
             ),

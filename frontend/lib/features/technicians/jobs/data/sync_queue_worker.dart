@@ -105,7 +105,9 @@ class SyncQueueWorker {
     await result.fold(
       (failure) async {
         if (item.retryCount + 1 >= 4) {
-          await _db.updateQueueItemStatus(item.id, 'failed');
+          // Set retryCount = 4 so this row is permanently excluded from
+          // getPendingItems() (which filters retryCount < 4).
+          await _db.markQueueItemPermanentlyFailed(item.id);
         } else {
           await _db.incrementRetryCount(item.id);
         }

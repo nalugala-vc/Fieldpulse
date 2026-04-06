@@ -14,6 +14,8 @@ class FakeJobsRepository implements JobsRepository {
   Either<AppFailure, JobDetail>? startJobResult;
   Either<AppFailure, JobDetail>? getJobResult;
   Either<AppFailure, ChecklistResponseRef>? postJobChecklistResult;
+  Either<AppFailure, JobsPageResult>? listJobsPageResult;
+  Either<AppFailure, List<JobSummary>>? listJobsForLocalCalendarDayResult;
 
   // ── Call history ────────────────────────────────────────────────────────────
 
@@ -62,8 +64,9 @@ class FakeJobsRepository implements JobsRepository {
     String? status,
     int? assignedTechnicianId,
     int pageSize = 100,
-  }) =>
-      throw UnimplementedError('listJobsForLocalCalendarDay not stubbed');
+  }) async =>
+      listJobsForLocalCalendarDayResult ??
+      Left(AppFailure('listJobsForLocalCalendarDay not configured'));
 
   @override
   Future<Either<AppFailure, List<JobSummary>>> listJobsForDate({
@@ -83,6 +86,18 @@ class FakeJobsRepository implements JobsRepository {
     int pageSize = 100,
   }) =>
       throw UnimplementedError('listJobsInRange not stubbed');
+
+  @override
+  Future<Either<AppFailure, JobsPageResult>> listJobsPage({
+    required String scheduledFromIso,
+    required String scheduledToIso,
+    String? status,
+    int? assignedTechnicianId,
+    int pageSize = 20,
+    String? nextUrl,
+  }) async =>
+      listJobsPageResult ??
+      Left(AppFailure('listJobsPage not configured'));
 
   @override
   Future<Either<AppFailure, JobDetail>> createJob(
