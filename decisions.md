@@ -1,5 +1,7 @@
 # FieldPulse — Architectural Decisions
 
+![FieldPulse in action](frontend/assets/images/Hand%20and%20iPhone%2016%20Pro.png)
+
 This document records the significant design choices made during development, the trade-offs considered, and what would be done differently with more time.
 
 ---
@@ -16,7 +18,7 @@ This document records the significant design choices made during development, th
 
 **Why GetX and not Riverpod / BLoC / Provider:**
 
-GetX was chosen for its low ceremony and fast development cycle. Compared to BLoC (which requires an event class, a state class, and a bloc class per feature) or Riverpod (which requires provider declarations, `ref` threading through widget trees, and a `ProviderScope` at the root), GetX lets you write a single `GetxController` subclass, call `Get.put(MyController())` once, and read it anywhere with `Get.find<MyController>()` — no `BuildContext` required. For a field-service app with many distinct screens, tight deadlines, and a clear MVVM-per-screen structure, that simplicity was the right trade-off.
+GetX was chosen for its low ceremony and fast development cycle given the 72hr time limit. Compared to BLoC (which requires an event class, a state class, and a bloc class per feature) or Riverpod (which requires provider declarations, `ref` threading through widget trees, and a `ProviderScope` at the root), GetX lets you write a single `GetxController` subclass, call `Get.put(MyController())` once, and read it anywhere with `Get.find<MyController>()` — no `BuildContext` required. For a field-service app with many distinct screens, tight deadlines, and a clear MVVM-per-screen structure, that simplicity was the right trade-off.
 
 Other concrete wins:
 - `GetBuilder` rebuilds only the widgets that call `update()`, not the whole subtree.
