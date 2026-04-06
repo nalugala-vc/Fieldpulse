@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/core/jobs/models/job_models.dart';
+import 'package:fieldpulse/core/network/connectivity_service.dart';
+import 'package:fieldpulse/core/offline/job_cache_repository.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/theme/app_theme.dart';
@@ -24,8 +28,16 @@ class _TechnicianJobDetailScreenState extends State<TechnicianJobDetailScreen> {
   JobDetail? _detail;
   bool _loading = true;
   String? _error;
+  bool _isOfflineSummaryOnly = false;
 
   JobsRepository get _jobs => getIt<JobsRepository>();
+  JobCacheRepository? get _cache => getIt.isRegistered<JobCacheRepository>()
+      ? getIt<JobCacheRepository>()
+      : null;
+  ConnectivityService? get _connectivity =>
+      getIt.isRegistered<ConnectivityService>()
+          ? getIt<ConnectivityService>()
+          : null;
 
   @override
   void initState() {
@@ -38,18 +50,62 @@ class _TechnicianJobDetailScreenState extends State<TechnicianJobDetailScreen> {
       _loading = true;
       _error = null;
     });
+
+    // Check connectivity first — skip the 30-second TCP timeout when offline
+    // and serve from cache immediately.
+    final isOnline =
+        await (_connectivity?.hasConnection ?? Future.value(true));
+
+    if (!isOnline) {
+      await _loadFromCache(networkError: null);
+      return;
+    }
+
     final res = await _jobs.getJob(widget.jobId);
     if (!mounted) return;
-    res.fold(
-      (f) => setState(() {
-        _loading = false;
-        _error = f.message;
-      }),
-      (d) => setState(() {
-        _loading = false;
-        _detail = d;
-      }),
+    await res.fold(
+      (f) => _loadFromCache(networkError: f.message),
+      (d) async {
+        unawaited(_cache?.cacheJobDetail(d));
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _detail = d;
+          _isOfflineSummaryOnly = false;
+        });
+      },
     );
+  }
+
+  /// Tries to serve the job from local cache.  Falls back in order:
+  /// full detail → summary-only → error message.
+  Future<void> _loadFromCache({required String? networkError}) async {
+    final cached = await _cache?.getCachedJobDetail(widget.jobId);
+    if (!mounted) return;
+    if (cached != null) {
+      setState(() {
+        _loading = false;
+        _detail = cached;
+        _isOfflineSummaryOnly = false;
+      });
+      return;
+    }
+    final summary = await _cache?.getCachedJobSummary(widget.jobId);
+    if (!mounted) return;
+    if (summary != null) {
+      setState(() {
+        _loading = false;
+        _detail = JobDetail(summary: summary);
+        _isOfflineSummaryOnly = true;
+      });
+      return;
+    }
+    setState(() {
+      _loading = false;
+      _error = networkError ??
+          'You\'re offline and this job hasn\'t been cached yet. '
+              'Connect to the internet and open the job once to enable offline access.';
+    });
   }
 
   Future<void> _openChecklist() async {
@@ -126,6 +182,34 @@ class _TechnicianJobDetailScreenState extends State<TechnicianJobDetailScreen> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        if (_isOfflineSummaryOnly) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              border: Border.all(color: Colors.orange.shade200),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.wifi_off_rounded,
+                    size: 16, color: Colors.orange.shade700),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Offline — showing basic info. Checklist requires connectivity or a prior visit.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      color: Colors.orange.shade800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (readOnlyChecklist) ...[
           Container(
             width: double.infinity,

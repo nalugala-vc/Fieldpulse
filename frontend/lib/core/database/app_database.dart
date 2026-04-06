@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:fieldpulse/core/database/tables/local_kv.dart';
 import 'package:fieldpulse/core/database/tables/sync_queue.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:injectable/injectable.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -16,6 +17,11 @@ part 'app_database.g.dart';
 @lazySingleton
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
+
+  /// Creates a database backed by [executor].
+  /// Use [NativeDatabase.memory()] in tests to avoid touching the filesystem.
+  @visibleForTesting
+  AppDatabase.forTesting(QueryExecutor executor) : super(executor);
 
   @override
   int get schemaVersion => 2;
@@ -66,6 +72,34 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteQueueItem(int id) =>
       (delete(syncQueue)..where((t) => t.id.equals(id))).go();
+
+  // ── LocalKv DAO ────────────────────────────────────────────────────────────
+
+  /// Upserts a key→value pair; [updatedAt] is always refreshed.
+  Future<void> kvSet(String key, String value) =>
+      into(localKv).insertOnConflictUpdate(
+        LocalKvCompanion(
+          key: Value(key),
+          value: Value(value),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+
+  /// Returns the row for [key], or `null` if not found.
+  Future<LocalKvRow?> kvGet(String key) =>
+      (select(localKv)..where((t) => t.key.equals(key))).getSingleOrNull();
+
+  /// Returns all rows whose key starts with [prefix].
+  Future<List<LocalKvRow>> kvGetPrefix(String prefix) =>
+      (select(localKv)..where((t) => t.key.like('$prefix%'))).get();
+
+  /// Removes the row for [key] (no-op if absent).
+  Future<void> kvDelete(String key) =>
+      (delete(localKv)..where((t) => t.key.equals(key))).go();
+
+  /// Removes all rows whose key starts with [prefix].
+  Future<void> kvDeletePrefix(String prefix) =>
+      (delete(localKv)..where((t) => t.key.like('$prefix%'))).go();
 }
 
 LazyDatabase _openConnection() {

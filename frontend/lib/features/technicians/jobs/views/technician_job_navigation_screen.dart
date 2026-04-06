@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:math' show asin, cos, sin, sqrt;
 
 import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
+import 'package:fieldpulse/core/network/connectivity_service.dart';
+import 'package:fieldpulse/core/offline/job_cache_repository.dart';
 import 'package:fieldpulse/core/jobs/models/job_models.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/theme/app_theme.dart';
@@ -32,6 +35,13 @@ class TechnicianJobNavigationScreen extends StatefulWidget {
 class _TechnicianJobNavigationScreenState
     extends State<TechnicianJobNavigationScreen> {
   final _jobs = getIt<JobsRepository>();
+  final JobCacheRepository? _cache = getIt.isRegistered<JobCacheRepository>()
+      ? getIt<JobCacheRepository>()
+      : null;
+  final ConnectivityService? _connectivity =
+      getIt.isRegistered<ConnectivityService>()
+          ? getIt<ConnectivityService>()
+          : null;
   final _routing = OsrmDirectionsService();
   final _mapController = MapController();
 
@@ -65,20 +75,24 @@ class _TechnicianJobNavigationScreenState
       _routeNote = null;
     });
 
+    // Skip the 30-second TCP timeout when offline — go straight to cache.
+    final isOnline =
+        await (_connectivity?.hasConnection ?? Future.value(true));
+
+    if (!isOnline) {
+      await _bootstrapFromCache(networkError: null);
+      return;
+    }
+
     final jobRes = await _jobs.getJob(widget.jobId);
     if (!mounted) return;
 
     await jobRes.match(
-      (f) async {
-        if (!mounted) return;
-        setState(() {
-          _loading = false;
-          _loadError = f.message;
-        });
-      },
+      (f) => _bootstrapFromCache(networkError: f.message),
       (detail) async {
         if (!mounted) return;
         setState(() => _detail = detail);
+        unawaited(_cache?.cacheJobDetail(detail));
         await _resolveDestination(detail);
         await _tryLocationAndRoute();
         if (!mounted) return;
@@ -86,6 +100,41 @@ class _TechnicianJobNavigationScreenState
         _fitMap();
       },
     );
+  }
+
+  /// Serves the job from local cache when offline or after a network error.
+  Future<void> _bootstrapFromCache({required String? networkError}) async {
+    // 1. Full detail cache.
+    final cached = await _cache?.getCachedJobDetail(widget.jobId);
+    if (!mounted) return;
+    if (cached != null) {
+      setState(() => _detail = cached);
+      await _resolveDestination(cached);
+      await _tryLocationAndRoute();
+      if (!mounted) return;
+      setState(() => _loading = false);
+      _fitMap();
+      return;
+    }
+    // 2. Summary-only fallback.
+    final summary = await _cache?.getCachedJobSummary(widget.jobId);
+    if (!mounted) return;
+    if (summary != null) {
+      final fallback = JobDetail(summary: summary);
+      setState(() => _detail = fallback);
+      await _resolveDestination(fallback);
+      await _tryLocationAndRoute();
+      if (!mounted) return;
+      setState(() => _loading = false);
+      _fitMap();
+      return;
+    }
+    setState(() {
+      _loading = false;
+      _loadError = networkError ??
+          'You\'re offline and this job hasn\'t been cached yet. '
+              'Connect to the internet and open the job once to enable offline access.';
+    });
   }
 
   Future<void> _resolveDestination(JobDetail detail) async {
@@ -357,6 +406,61 @@ class _TechnicianJobNavigationScreenState
       }
     }
     setState(() => _startingJob = true);
+
+    // Check connectivity — queue the start locally when offline.
+    final isOnline = await (_connectivity?.hasConnection ?? Future.value(true));
+    if (!mounted) return;
+
+    if (!isOnline) {
+      // Save the GPS-verified start intent for replay when connectivity returns.
+      await _cache?.queueJobStart(
+        jobId: widget.jobId,
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        siteLatitude: dest?.latitude,
+        siteLongitude: dest?.longitude,
+      );
+      // Optimistically flip the local status so the checklist button appears.
+      await _cache?.updateCachedJobStatus(widget.jobId, 'in_progress');
+      if (!mounted) return;
+      // Update the in-memory detail so the UI reflects the change immediately.
+      if (_detail != null) {
+        final updated = JobSummary(
+          id: _detail!.summary.id,
+          customerName: _detail!.summary.customerName,
+          customerPhone: _detail!.summary.customerPhone,
+          address: _detail!.summary.address,
+          description: _detail!.summary.description,
+          notes: _detail!.summary.notes,
+          status: 'in_progress',
+          scheduledStart: _detail!.summary.scheduledStart,
+          scheduledEnd: _detail!.summary.scheduledEnd,
+          assignedTechnicianId: _detail!.summary.assignedTechnicianId,
+          assignedTechnicianName: _detail!.summary.assignedTechnicianName,
+          checklistSchemaId: _detail!.summary.checklistSchemaId,
+          latitude: _detail!.summary.latitude,
+          longitude: _detail!.summary.longitude,
+        );
+        setState(() {
+          _startingJob = false;
+          _detail = JobDetail(
+            summary: updated,
+            checklistSchema: _detail!.checklistSchema,
+            checklistResponse: _detail!.checklistResponse,
+          );
+        });
+      } else {
+        setState(() => _startingJob = false);
+      }
+      AppToast.success(
+        context,
+        'Job started (offline)',
+        description:
+            'Saved locally — will sync with your manager when you\'re back online.',
+      );
+      return;
+    }
+
     final res = await _jobs.startJob(
       widget.jobId,
       latitude: pos.latitude,
@@ -374,6 +478,7 @@ class _TechnicianJobNavigationScreenState
       (d) {
         if (!mounted) return;
         setState(() => _detail = d);
+        unawaited(_cache?.cacheJobDetail(d));
         AppToast.success(
           context,
           'Job started',

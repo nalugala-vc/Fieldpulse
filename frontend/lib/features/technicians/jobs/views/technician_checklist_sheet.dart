@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:fieldpulse/core/di/injection.dart';
 import 'package:fieldpulse/core/jobs/data/jobs_repository.dart';
 import 'package:fieldpulse/core/jobs/models/job_models.dart';
+import 'package:fieldpulse/core/network/connectivity_service.dart';
+import 'package:fieldpulse/core/offline/job_cache_repository.dart';
+import 'package:fieldpulse/core/offline/sync_status_controller.dart';
 import 'package:fieldpulse/core/utils/spacers/app_spacer.dart';
 import 'package:fieldpulse/core/utils/theme/app_pallete.dart';
 import 'package:fieldpulse/core/utils/theme/app_theme.dart';
@@ -11,6 +16,7 @@ import 'package:fieldpulse/features/technicians/jobs/views/photo_preview_screen.
 import 'package:fieldpulse/features/technicians/jobs/views/signature_capture_modal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -41,7 +47,16 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
       widget.jobsRepository ?? getIt<JobsRepository>();
   late final SyncQueueWorker _worker =
       widget.syncQueueWorker ?? getIt<SyncQueueWorker>();
+  late final JobCacheRepository? _cacheRepo = getIt.isRegistered<JobCacheRepository>()
+      ? getIt<JobCacheRepository>()
+      : null;
+  late final ConnectivityService? _connectivity = getIt.isRegistered<ConnectivityService>()
+      ? getIt<ConnectivityService>()
+      : null;
   final _picker = ImagePicker();
+
+  // Auto-save debounce timer.
+  Timer? _autoSaveTimer;
 
   // ── Form state ──────────────────────────────────────────────────────────────
   final Map<String, TextEditingController> _textCtrls = {};
@@ -62,6 +77,7 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
 
   // ── Loading state ───────────────────────────────────────────────────────────
   bool _submitting = false;
+  bool _loadingDraft = true;
   final Map<String, bool> _fieldUploading = {};
 
   // ── Getters ─────────────────────────────────────────────────────────────────
@@ -75,8 +91,31 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
   @override
   void initState() {
     super.initState();
+    // Boot the form with the server response first (synchronously), then
+    // check for a newer local draft and replace values if found.  Keeping
+    // this async avoids blocking initState while still guaranteeing the form
+    // never flashes empty then snaps to draft values mid-edit.
+    unawaited(_initFormValues());
+    // Kick off retry of any pending queue items from previous sessions.
+    _worker.processQueue();
+  }
+
+  Future<void> _initFormValues() async {
     final existing = widget.jobDetail.checklistResponse;
-    final values = existing?.fieldValues ?? {};
+
+    // Prefer local draft when it is newer than the server-saved response.
+    // This covers the offline-draft and server-error-queued cases.
+    Map<String, dynamic> values = existing?.fieldValues ?? {};
+    final draft = await _cacheRepo?.getChecklistDraft(_j.id);
+    if (draft != null) {
+      final draftIsNewer = existing == null ||
+          draft.localUpdatedAt.isAfter(existing.updatedAt);
+      if (draftIsNewer) {
+        values = draft.fieldValues;
+      }
+    }
+
+    if (!mounted) return;
 
     for (final raw in _schema.fields) {
       if (raw is! Map) continue;
@@ -100,8 +139,7 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
         case 'select':
           final opts = _optionsFor(m);
           final raw = values[key]?.toString();
-          _selectValue[key] =
-              raw != null && opts.contains(raw) ? raw : null;
+          _selectValue[key] = raw != null && opts.contains(raw) ? raw : null;
         case 'multi_select':
           final opts = _optionsFor(m).toSet();
           final chosen = <String>{};
@@ -136,16 +174,40 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
       }
     }
 
-    // Kick off retry of any pending queue items from previous sessions.
-    _worker.processQueue();
+    // Attach auto-save listener to all text controllers.
+    for (final ctrl in _textCtrls.values) {
+      ctrl.addListener(_scheduleAutoSave);
+    }
+
+    setState(() => _loadingDraft = false);
   }
 
   @override
   void dispose() {
+    _autoSaveTimer?.cancel();
     for (final c in _textCtrls.values) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  // ── Offline draft helpers ────────────────────────────────────────────────────
+
+  /// Schedules a debounced local auto-save (1.2 s after last change).
+  void _scheduleAutoSave() {
+    _autoSaveTimer?.cancel();
+    _autoSaveTimer = Timer(const Duration(milliseconds: 1200), _autoSaveDraft);
+  }
+
+  Future<void> _autoSaveDraft() async {
+    try {
+      await _cacheRepo?.saveChecklistDraft(
+        jobId: _j.id,
+        fieldValues: _collectFieldValues(),
+        serverUpdatedAt:
+            widget.jobDetail.checklistResponse?.updatedAt.toIso8601String(),
+      );
+    } catch (_) {}
   }
 
   // ── Schema helpers ──────────────────────────────────────────────────────────
@@ -214,6 +276,7 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
       _dateTimeValue[key] =
           DateTime(d.year, d.month, d.day, t.hour, t.minute);
     });
+    _scheduleAutoSave();
   }
 
   // ── D8: Photo capture pipeline ──────────────────────────────────────────────
@@ -478,10 +541,34 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
   }
 
   Future<void> _saveDraft() async {
+    final fieldValues = _collectFieldValues();
+    final online = await (_connectivity?.hasConnection ?? Future.value(true));
+
+    if (!online) {
+      // Save locally and queue for sync.
+      await _cacheRepo?.saveChecklistDraft(
+        jobId: _j.id,
+        fieldValues: fieldValues,
+        serverUpdatedAt:
+            widget.jobDetail.checklistResponse?.updatedAt.toIso8601String(),
+        status: 'queued',
+        checklistStatus: 'draft',
+      );
+      _notifySyncController();
+      if (!mounted) return;
+      AppToast.success(
+        context,
+        'Draft saved locally',
+        description: 'Will sync automatically when back online.',
+      );
+      Navigator.of(context).pop(false);
+      return;
+    }
+
     setState(() => _submitting = true);
     final res = await _jobs.postJobChecklist(
       jobId: _j.id,
-      fieldValues: _collectFieldValues(),
+      fieldValues: fieldValues,
       status: 'draft',
     );
     if (!mounted) return;
@@ -489,12 +576,32 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
     res.fold(
       (f) {
         if (!mounted) return;
-        AppToast.error(context, f.message);
+        // Persist locally so work isn't lost on server error.
+        unawaited(_cacheRepo?.saveChecklistDraft(
+          jobId: _j.id,
+          fieldValues: fieldValues,
+          serverUpdatedAt:
+              widget.jobDetail.checklistResponse?.updatedAt.toIso8601String(),
+          status: 'queued',
+          checklistStatus: 'draft',
+        ));
+        _notifySyncController();
+        AppToast.warning(
+          context,
+          'Saved locally',
+          description: 'Could not reach server. Will retry when online.',
+        );
+        Navigator.of(context).pop(false);
       },
       (_) {
         if (!mounted) return;
+        // Clean up any draft now that server has the data.
+        unawaited(_cacheRepo?.deleteChecklistDraft(_j.id));
         AppToast.success(context, 'Draft saved');
-        Navigator.of(context).pop(false);
+        // Pop with true so the parent reloads the job detail — the server now
+        // holds the saved field values and the parent's checklistResponse needs
+        // to be refreshed so the form pre-fills correctly on next open.
+        Navigator.of(context).pop(true);
       },
     );
   }
@@ -506,7 +613,51 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
       return;
     }
 
-    // Auto-upload any locally-pending signatures before submitting.
+    // Check connectivity first — signature uploads need a network connection.
+    // If offline, queue everything and skip the upload loop entirely.
+    final online = await (_connectivity?.hasConnection ?? Future.value(true));
+
+    if (!online) {
+      // Queue any locally-captured signatures through the existing sync queue
+      // so they will be uploaded with retry logic when back online.
+      for (final raw in _schema.fields) {
+        if (raw is! Map) continue;
+        final m = raw.cast<String, dynamic>();
+        if (m['type']?.toString() != 'signature') continue;
+        final key = m['key']?.toString() ?? '';
+        final local = _localSignature[key];
+        if (local == null) continue;
+        unawaited(_worker.enqueue(
+          jobId: _j.id,
+          fieldKey: key,
+          mediaType: 'signature',
+          filePath: local.filePath,
+        ));
+      }
+
+      final fieldValues = _collectFieldValues();
+      await _cacheRepo?.saveChecklistDraft(
+        jobId: _j.id,
+        fieldValues: fieldValues,
+        serverUpdatedAt:
+            widget.jobDetail.checklistResponse?.updatedAt.toIso8601String(),
+        status: 'queued',
+        checklistStatus: 'submitted',
+      );
+      // Optimistically update the local status so the UI shows "completed".
+      await _cacheRepo?.updateCachedJobStatus(_j.id, 'completed');
+      _notifySyncController();
+      if (!mounted) return;
+      AppToast.success(
+        context,
+        'Checklist saved locally',
+        description: 'Submission will complete when back online.',
+      );
+      Navigator.of(context).pop(true);
+      return;
+    }
+
+    // Online path — upload pending signatures first, then post the checklist.
     for (final raw in _schema.fields) {
       if (raw is! Map) continue;
       final m = raw.cast<String, dynamic>();
@@ -549,10 +700,13 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
       if (stop) return;
     }
 
+    // Collect field values after signature uploads are reflected in state.
+    final fieldValues = _collectFieldValues();
+
     setState(() => _submitting = true);
     final res = await _jobs.postJobChecklist(
       jobId: _j.id,
-      fieldValues: _collectFieldValues(),
+      fieldValues: fieldValues,
       status: 'submitted',
     );
     if (!mounted) return;
@@ -560,10 +714,25 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
     res.fold(
       (f) {
         if (!mounted) return;
-        AppToast.error(context, f.message);
+        unawaited(_cacheRepo?.saveChecklistDraft(
+          jobId: _j.id,
+          fieldValues: fieldValues,
+          serverUpdatedAt:
+              widget.jobDetail.checklistResponse?.updatedAt.toIso8601String(),
+          status: 'queued',
+          checklistStatus: 'submitted',
+        ));
+        _notifySyncController();
+        AppToast.warning(
+          context,
+          'Saved locally',
+          description: 'Could not reach server. Will retry when online.',
+        );
+        Navigator.of(context).pop(false);
       },
       (_) {
         if (!mounted) return;
+        unawaited(_cacheRepo?.deleteChecklistDraft(_j.id));
         AppToast.success(
           context,
           'Job complete',
@@ -572,6 +741,13 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
         Navigator.of(context).pop(true);
       },
     );
+  }
+
+  /// Nudges [SyncStatusController] to re-count pending items.
+  void _notifySyncController() {
+    try {
+      Get.find<SyncStatusController>().refreshCount();
+    } catch (_) {}
   }
 
   // ── Field tiles ─────────────────────────────────────────────────────────────
@@ -710,7 +886,10 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
                       .toList(),
                   onChanged: _anyBusy
                       ? null
-                      : (v) => setState(() => _selectValue[key] = v),
+                      : (v) {
+                          setState(() => _selectValue[key] = v);
+                          _scheduleAutoSave();
+                        },
                 ),
             ],
           ),
@@ -736,14 +915,17 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
                     value: sel.contains(o),
                     onChanged: _anyBusy
                         ? null
-                        : (checked) => setState(() {
+                        : (checked) {
+                            setState(() {
                               _multiSelected.putIfAbsent(key, () => {});
                               if (checked == true) {
                                 _multiSelected[key]!.add(o);
                               } else {
                                 _multiSelected[key]!.remove(o);
                               }
-                            }),
+                            });
+                            _scheduleAutoSave();
+                          },
                     title: Text(o,
                         style: GoogleFonts.plusJakartaSans(
                             fontWeight: FontWeight.w500, fontSize: 15)),
@@ -802,8 +984,10 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
           padding: const EdgeInsets.only(bottom: 12),
           child: CheckboxListTile(
             value: _checkboxValues[key] ?? false,
-            onChanged: (v) =>
-                setState(() => _checkboxValues[key] = v ?? false),
+            onChanged: (v) {
+              setState(() => _checkboxValues[key] = v ?? false);
+              _scheduleAutoSave();
+            },
             title: Text('$label$star',
                 style: GoogleFonts.plusJakartaSans(
                     fontWeight: FontWeight.w600, fontSize: 15)),
@@ -1028,6 +1212,19 @@ class _TechnicianChecklistSheetState extends State<TechnicianChecklistSheet> {
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+
+    if (_loadingDraft) {
+      return Material(
+        color: AppPallete.scaffoldBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        child: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(48),
+            child: CircularProgressIndicator(color: AppPallete.cypress),
+          ),
+        ),
+      );
+    }
 
     return Material(
       color: AppPallete.scaffoldBg,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fieldpulse/core/controller/base_controller.dart';
+import 'package:fieldpulse/core/offline/job_cache_repository.dart';
 import 'package:fieldpulse/core/session/session_store.dart';
 import 'package:fieldpulse/core/jobs/contracts/job_filter_host.dart';
 import 'package:fieldpulse/core/jobs/contracts/job_list_period_selection_host.dart';
@@ -18,11 +19,17 @@ class TechnicianJobsController extends BaseController
   TechnicianJobsController({
     required JobsRepository jobsRepository,
     required SessionStore sessionStore,
+    JobCacheRepository? cacheRepository,
   })  : _jobsRepository = jobsRepository,
-        _sessionStore = sessionStore;
+        _sessionStore = sessionStore,
+        _cacheRepository = cacheRepository;
 
   final JobsRepository _jobsRepository;
   final SessionStore _sessionStore;
+  final JobCacheRepository? _cacheRepository;
+
+  /// True when the last job-list load was served from local cache (offline).
+  bool isShowingCachedData = false;
 
   String? listError;
 
@@ -193,20 +200,50 @@ class TechnicianJobsController extends BaseController
 
     if (jobListScope == JobListScope.day) {
       final startDay = _dateOnly(selectedDay);
+      // Compute ISO bounds for cache keys.
+      final startLocal = DateTime(startDay.year, startDay.month, startDay.day);
+      final endLocal = DateTime(
+          startDay.year, startDay.month, startDay.day, 23, 59, 59, 999);
+      final fromIso = startLocal.toUtc().toIso8601String();
+      final toIso = endLocal.toUtc().toIso8601String();
+
       final result = await _jobsRepository.listJobsForLocalCalendarDay(
         dateOnlyLocal: startDay,
         assignedTechnicianId: tid,
       );
-      result.fold(
-        (f) {
-          listError = f.message;
-          _allLoadedJobs = [];
-          visibleJobs = [];
+      await result.fold(
+        (f) async {
+          // Network failed — try local cache.
+          final cached = await _cacheRepository?.getCachedJobList(
+            technicianId: tid,
+            fromIso: fromIso,
+            toIso: toIso,
+          );
+          if (cached != null && cached.isNotEmpty) {
+            listError = null;
+            isShowingCachedData = true;
+            _allLoadedJobs = cached;
+            _recomputeVisibleJobs();
+          } else {
+            isShowingCachedData = false;
+            listError = f.message;
+            _allLoadedJobs = [];
+            visibleJobs = [];
+          }
         },
-        (list) {
+        (list) async {
           listError = null;
+          isShowingCachedData = false;
           _allLoadedJobs = list;
           _recomputeVisibleJobs();
+          // Persist summaries + pre-warm detail cache for offline use.
+          unawaited(_cacheRepository?.cacheJobList(
+            technicianId: tid,
+            fromIso: fromIso,
+            toIso: toIso,
+            jobs: list,
+          ));
+          unawaited(_prewarmDetailCache(list));
         },
       );
     } else {
@@ -216,22 +253,64 @@ class TechnicianJobsController extends BaseController
         scheduledToIso: bounds.$2,
         assignedTechnicianId: tid,
       );
-      result.fold(
-        (f) {
-          listError = f.message;
-          _allLoadedJobs = [];
-          visibleJobs = [];
+      await result.fold(
+        (f) async {
+          final cached = await _cacheRepository?.getCachedJobList(
+            technicianId: tid,
+            fromIso: bounds.$1,
+            toIso: bounds.$2,
+          );
+          if (cached != null && cached.isNotEmpty) {
+            listError = null;
+            isShowingCachedData = true;
+            _allLoadedJobs = cached;
+            _recomputeVisibleJobs();
+          } else {
+            isShowingCachedData = false;
+            listError = f.message;
+            _allLoadedJobs = [];
+            visibleJobs = [];
+          }
         },
-        (list) {
+        (list) async {
           listError = null;
+          isShowingCachedData = false;
           _allLoadedJobs = list;
           _recomputeVisibleJobs();
+          unawaited(_cacheRepository?.cacheJobList(
+            technicianId: tid,
+            fromIso: bounds.$1,
+            toIso: bounds.$2,
+            jobs: list,
+          ));
+          unawaited(_prewarmDetailCache(list));
         },
       );
     }
 
     setBusy(false);
     update();
+  }
+
+  /// Background-fetches full [JobDetail] for each job in [jobs] and stores it
+  /// in the local cache so they are available while offline.  Runs silently
+  /// and will not throw; at most 20 jobs are pre-warmed per batch.
+  Future<void> _prewarmDetailCache(List<JobSummary> jobs) async {
+    final cache = _cacheRepository;
+    if (cache == null) return;
+    for (final job in jobs.take(20)) {
+      try {
+        // Skip if already cached (avoid redundant round-trips).
+        final existing = await cache.getCachedJobDetail(job.id);
+        if (existing != null) continue;
+        final res = await _jobsRepository.getJob(job.id);
+        res.fold((_) {}, (detail) => cache.cacheJobDetail(detail));
+        // Small back-off to avoid hammering the API.
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      } catch (_) {
+        // Non-fatal — just skip this job.
+      }
+    }
   }
 
   Future<void> loadJobsForSelectedDay() => reloadJobList();
